@@ -11,6 +11,7 @@ from app.core.exceptions import (
 )
 from app.movements.models import AssetMovement, MovementType
 from app.movements.repository import AssetMovementRepository
+from app.organization.services import ensure_can_receive_assets
 
 
 STATEMENT_TEMPLATE_KEY = "asset_statement_template"
@@ -71,6 +72,9 @@ class AssetService:
         if status_val == AssetStatus.IN_USE.value and not asset_data.get("employee_id"):
             raise ValidationException("Ativo em uso (IN_USE) deve possuir um colaborador atribuído.")
 
+        if asset_data.get("employee_id"):
+            await ensure_can_receive_assets(self.repo.session, asset_data["employee_id"])
+
         asset = Asset(**asset_data)
         asset = await self.repo.create_asset(asset)
 
@@ -118,6 +122,9 @@ class AssetService:
         target_employee = update_data.get("employee_id", asset.employee_id)
         if new_status in (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value) and target_employee is not None:
             raise ValidationException(f"Ativo com status {new_status} não pode possuir colaborador atribuído.")
+
+        if target_employee is not None and target_employee != from_employee_id:
+            await ensure_can_receive_assets(self.repo.session, target_employee)
 
         for key, value in update_data.items():
             setattr(asset, key, value)

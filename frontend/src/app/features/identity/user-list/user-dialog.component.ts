@@ -25,8 +25,12 @@ import { generateTemporaryPassword } from '../../../core/auth/temporary-password
     MatSlideToggleModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ data ? 'Editar' : 'Novo' }} Usuário</h2>
+    <h2 mat-dialog-title>{{ data?.reactivate ? 'Reativar' : data ? 'Editar' : 'Novo' }} Usuário</h2>
     <mat-dialog-content>
+      <p *ngIf="data?.reactivate">
+        Confira os perfis: ao salvar, a conta volta com o acesso marcado abaixo. Permissões críticas precisam ser
+        concedidas de novo.
+      </p>
       <form [formGroup]="form" class="dialog-form">
         <mat-form-field appearance="outline">
           <mat-label>Colaborador</mat-label>
@@ -77,7 +81,7 @@ import { generateTemporaryPassword } from '../../../core/auth/temporary-password
   ],
 })
 export class UserDialogComponent implements OnInit {
-  data = inject<User | null>(MAT_DIALOG_DATA);
+  data = inject<(User & { reactivate?: boolean }) | null>(MAT_DIALOG_DATA);
 
   private fb = inject(FormBuilder);
   private identityService = inject(IdentityService);

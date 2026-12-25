@@ -3,7 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { of } from 'rxjs';
 import { UnitList } from './unit-list/unit-list.component';
 import { SectorList } from './sector-list/sector-list.component';
 import { EmployeeList } from './employee-list/employee-list.component';
@@ -69,6 +71,39 @@ describe.each(SCREENS)('Organização/Identidade — $name: falha de API não pa
     expect(fixture.componentInstance.loadError).toBeNull();
     expect(fixture.nativeElement.querySelector('table')).toBeTruthy();
     expect(fixture.componentInstance.snackBar.open).toHaveBeenCalled();
+  });
+});
+
+describe('Usuários — reativar conta (ADR-028)', () => {
+  it('só aparece em conta inativa e envia is_active com os perfis confirmados', async () => {
+    await TestBed.configureTestingModule({
+      imports: [UserList],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()]
+    }).compileComponents();
+    const backend = TestBed.inject(HttpTestingController);
+    const fixture: ComponentFixture<any> = TestBed.createComponent(UserList);
+    const form = { employee_id: 'e1', email: 'off@x.com', password: '', role_ids: ['r1'], is_admin: false };
+    const open = vi.fn().mockImplementation(() => ({ afterClosed: () => of({ ...form }) }));
+    fixture.componentInstance.dialog = { open } as unknown as MatDialog;
+    fixture.detectChanges();
+    backend.expectOne('/api/v1/identity/users').flush([
+      { id: '1', email: 'on@x.com', roles: [], is_active: true },
+      { id: '2', email: 'off@x.com', roles: [], is_active: false }
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = (email: string) =>
+      fixture.nativeElement.querySelector(`[data-testid="reactivate-${email}"]`) as HTMLButtonElement | null;
+    expect(button('on@x.com')).toBeNull();
+
+    button('off@x.com')!.click();
+    expect(open.mock.calls[0][1].data.reactivate).toBe(true);
+    const patch = backend.expectOne({ method: 'PATCH', url: '/api/v1/identity/users/2' });
+    expect(patch.request.body).toMatchObject({ is_active: true, role_ids: ['r1'], is_admin: false });
+
+    fixture.componentInstance.openDialog({ id: '2', email: 'off@x.com' } as never);
+    const edit = backend.expectOne({ method: 'PATCH', url: '/api/v1/identity/users/2' });
+    expect('is_active' in edit.request.body).toBe(false); // editar não reativa
   });
 });
 

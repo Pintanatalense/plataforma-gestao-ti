@@ -7,11 +7,12 @@ Centraliza as queries no banco de dados para UserAccount, Role e Permission.
 import uuid
 from typing import Sequence
 
-from sqlalchemy import update, func, select
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.identity.models import Permission, Role, UserAccount, user_role_association
+from app.identity.models import PasswordResetRequest, Permission, Role, UserAccount, user_role_association
+from app.organization.models import Employee
 
 
 class IdentityRepository:
@@ -31,6 +32,36 @@ class IdentityRepository:
         
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def lock_user(self, *, user_id: uuid.UUID | None = None, employee_id: uuid.UUID | None = None) -> UserAccount | None:
+        """Conta travada até o fim da transação e relida do banco, ativa ou não (por id ou pelo colaborador)."""
+        condition = UserAccount.id == user_id if user_id is not None else UserAccount.employee_id == employee_id
+        stmt = select(UserAccount).options(
+            selectinload(UserAccount.roles).selectinload(Role.permissions)
+        ).where(condition).with_for_update().execution_options(populate_existing=True)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def lock_employee(self, employee_id: uuid.UUID) -> Employee | None:
+        """Trava o colaborador antes da conta (mesma ordem do desligamento, para não haver impasse)."""
+        stmt = select(Employee).where(Employee.id == employee_id).with_for_update().execution_options(
+            populate_existing=True
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def serialize_admin_changes(self) -> None:
+        """Uma saída de administrador por vez: duas simultâneas não podem, cada uma, contar com a outra."""
+        if self.session.get_bind().dialect.name == "postgresql":  # o SQLite dos testes não tem esta trava
+            await self.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('identity:active-admins'))"))
+
+    async def invalidate_password_resets(self, user_id: uuid.UUID) -> None:
+        """Links de recuperação ainda abertos deixam de valer."""
+        await self.session.execute(
+            update(PasswordResetRequest)
+            .where(PasswordResetRequest.user_id == user_id, PasswordResetRequest.used_at.is_(None))
+            .values(used_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
 
     async def get_user_by_email(self, email: str) -> UserAccount | None:
         stmt = select(UserAccount).options(

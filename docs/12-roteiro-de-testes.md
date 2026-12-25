@@ -62,6 +62,7 @@ Com 2 usuários comuns criados (A e B) e o administrador.
 3. Digite a senha errada 5 vezes seguidas para B. **Esperado:** na 6ª tentativa, "Muitas tentativas inválidas" (conta travada por 15 min); o administrador redefinindo a senha destrava.
 4. Com um usuário **sem** o perfil de administrador (A com `identity.users.update`), tente dar o papel de administrador a alguém ou mexer na conta de um administrador. **Esperado:** recusado ("Apenas administradores...").
 5. Tente rebaixar/inativar o **último** administrador. **Esperado:** recusado (409).
+   - **Desligamento (ADR-028):** com B logado, desligue o colaborador de B. **Esperado:** B cai para o login e não entra mais. Reative o colaborador: B **continua** sem entrar até *Usuários > Reativar conta*.
 6. Em um terminal: `for i in $(seq 1 60); do curl -s -o /dev/null -w "%{http_code} " -d "username=x@y.com&password=z" http://localhost/api/v1/identity/login; done`. **Esperado:** depois de algumas respostas `401`, passam a vir `429` (limite do Nginx por IP).
 
 ## Etapa 4d — Empresa e Auditoria

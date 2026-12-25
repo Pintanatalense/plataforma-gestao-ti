@@ -5,9 +5,9 @@ MOD-02 — Organização (Schemas)
 from datetime import datetime
 import re
 import uuid
-from typing import Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, computed_field, field_validator
 
 
 # ==============================================================================
@@ -120,6 +120,14 @@ class SectorOut(SectorBase):
 # Employee
 # ==============================================================================
 
+def _normalize_status(value: object) -> object:
+    return value.strip().upper() if isinstance(value, str) else value
+
+
+# Só na entrada: a resposta devolve o que estiver gravado, inclusive valores antigos fora da lista.
+EmployeeStatus = Annotated[Literal["ATIVO", "AFASTADO", "DESLIGADO"], BeforeValidator(_normalize_status)]
+
+
 class EmployeeBase(BaseModel):
     sector_id: uuid.UUID
     unit_id: Optional[uuid.UUID] = None
@@ -130,7 +138,7 @@ class EmployeeBase(BaseModel):
     position: Optional[str] = Field(None, max_length=255)
     job_title: Optional[str] = Field(None, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
-    status: str = Field(default="ATIVO", max_length=20)
+    status: EmployeeStatus = "ATIVO"
     is_active: bool = True
 
 
@@ -148,7 +156,7 @@ class EmployeeUpdate(BaseModel):
     position: Optional[str] = Field(None, max_length=255)
     job_title: Optional[str] = Field(None, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
-    status: Optional[str] = Field(None, max_length=20)
+    status: Optional[EmployeeStatus] = None
     is_active: Optional[bool] = None
 
 

@@ -71,10 +71,10 @@ export class UserList implements OnInit {
     });
   }
 
-  openDialog(user?: User) {
+  openDialog(user?: User, reactivate = false) {
     const dialogRef = this.dialog.open(UserDialogComponent, {
       width: '500px',
-      data: user || null
+      data: user ? { ...user, reactivate } : null
     });
 
     dialogRef.afterClosed().subscribe(result => {
@@ -82,6 +82,9 @@ export class UserList implements OnInit {
         if (user) {
           // Remove password when updating to not break the API if empty
           delete result.password;
+          if (reactivate) {
+            result.is_active = true; // com perfis e administrador confirmados no diálogo (ADR-028)
+          }
           this.identityService.updateUser(user.id, result).subscribe({
             next: () => this.loadData(),
             error: (err) => this.snackBar.open(apiErrorMessage(err, 'Erro ao salvar'), 'Fechar', { duration: 3000 })

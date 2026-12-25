@@ -10,8 +10,10 @@ from typing import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.audit.repository import AuditRepository
 from app.core.events import Event, event_bus
-from app.core.exceptions import BusinessRuleException, ConflictException, NotFoundException
+from app.core.exceptions import BusinessRuleException, ConflictException, NotFoundException, ValidationException
+from app.identity.services import Actor, IdentityService
 from app.organization.models import Company, Employee, Sector, Unit
 from app.organization.repository import OrganizationRepository
 from app.organization.schemas import (
@@ -26,8 +28,18 @@ from app.organization.schemas import (
 )
 
 
+async def ensure_can_receive_assets(session: AsyncSession, employee_id: uuid.UUID) -> None:
+    """Equipamento só vai para colaborador existente e não desligado (trava contra desligamento simultâneo)."""
+    employee = await session.get(Employee, employee_id, with_for_update={"read": True}, populate_existing=True)
+    if employee is None:
+        raise NotFoundException("Colaborador", employee_id)
+    if employee.is_offboarded:
+        raise BusinessRuleException("Colaborador desligado não pode receber equipamento.", rule="employee.offboarded")
+
+
 class OrganizationService:
     def __init__(self, session: AsyncSession):
+        self.session = session
         self.repo = OrganizationRepository(session)
 
     # ==========================================================================
@@ -221,9 +233,14 @@ class OrganizationService:
             registration_number=reg,
             position=schema.position or schema.job_title,
             phone=schema.phone,
-            status=schema.status or "ATIVO",
-            is_active=schema.is_active if schema.is_active is not None else True,
+            status=schema.status,
+            is_active=True,
         )
+        if schema.status == "DESLIGADO" or not schema.is_active:
+            # Cadastro que já nasce desligado (histórico): ainda não existe conta a encerrar.
+            employee.soft_delete()
+            employee.status = "DESLIGADO"
+            employee.deactivated_at = employee.deleted_at
         
         employee = await self.repo.create_employee(employee)
         
@@ -236,8 +253,9 @@ class OrganizationService:
         
         return await self.get_employee(employee.id, include_inactive=True)
 
-    async def update_employee(self, employee_id: uuid.UUID, schema: EmployeeUpdate) -> Employee:
-        employee = await self.get_employee(employee_id, include_inactive=True)
+    async def update_employee(self, employee_id: uuid.UUID, schema: EmployeeUpdate, actor: Actor) -> Employee:
+        employee = await self._lock_employee(employee_id)
+        self._reject_contradictory_status(schema.status, schema.is_active)
 
         if schema.sector_id is not None:
             sector = await self.get_sector(schema.sector_id, include_inactive=True)
@@ -262,8 +280,6 @@ class OrganizationService:
             employee.position = pos
         if schema.phone is not None:
             employee.phone = schema.phone
-        if schema.status is not None:
-            employee.status = schema.status
             
         reg = schema.registration_number if schema.registration_number is not None else schema.registration
         if reg is not None and reg != employee.registration_number:
@@ -272,21 +288,61 @@ class OrganizationService:
                 raise ConflictException("Matrícula já cadastrada.", {"field": "registration_number"})
             employee.registration_number = reg
 
-        if schema.is_active is not None:
-            employee.is_active = schema.is_active
-            if not schema.is_active and employee.deleted_at is None:
-                employee.soft_delete()
-                employee.status = "DESLIGADO"
-            elif schema.is_active and employee.deleted_at is not None:
-                employee.restore()
-                if employee.status == "DESLIGADO":
-                    employee.status = "ATIVO"
+        if schema.status == "DESLIGADO" or schema.is_active is False:
+            await self._offboard(employee, actor)
+        elif (schema.status is not None and employee.is_offboarded) or (schema.is_active and not employee.is_active):
+            await self._reactivate(employee, schema.status or "ATIVO", actor)
+        elif schema.status is not None:
+            employee.status = schema.status  # ATIVO <-> AFASTADO: não mexe no acesso (ADR-028)
             
         await self.repo.update_employee(employee)
         return await self.get_employee(employee.id, include_inactive=True)
 
-    async def delete_employee(self, employee_id: uuid.UUID) -> None:
-        employee = await self.get_employee(employee_id, include_inactive=True)
-        employee.soft_delete()
-        employee.status = "DESLIGADO"
+    async def delete_employee(self, employee_id: uuid.UUID, actor: Actor) -> None:
+        await self._offboard(await self._lock_employee(employee_id), actor)
+
+    # --- Desligamento (ADR-028): único lugar que desliga ou reativa um colaborador ------------------
+
+    async def _lock_employee(self, employee_id: uuid.UUID) -> Employee:
+        employee = await self.repo.lock_employee(employee_id)
+        if not employee:
+            raise NotFoundException("Colaborador", employee_id)
+        return employee
+
+    @staticmethod
+    def _reject_contradictory_status(status: str | None, is_active: bool | None) -> None:
+        if status is None or is_active is None:
+            return
+        if (status == "DESLIGADO") == is_active:
+            raise ValidationException("Situação e indicador de ativo se contradizem.", {"field": "status"})
+
+    async def _offboard(self, employee: Employee, actor: Actor) -> None:
+        """
+        Desliga o colaborador e encerra o acesso local na mesma transação. Repetir não muda nada nem audita de novo;
+        se a pessoa já estava desligada mas a conta ficou aberta (caso anterior ao ADR-028), a repetição a encerra.
+        """
+        transition = not (employee.status == "DESLIGADO" and not employee.is_active and employee.deleted_at is not None)
+        account = await IdentityService(self.session).close_account_of_employee(
+            employee.id, actor, offboarding=transition
+        )
+        if transition:
+            employee.soft_delete()
+            employee.status = "DESLIGADO"
+            employee.deactivated_at = employee.deleted_at
+            await self.repo.update_employee(employee)
+        if transition or account == "closed":
+            await self._audit_employee("employee.offboarded", employee, {"account": account}, actor)
+
+    async def _reactivate(self, employee: Employee, status: str, actor: Actor) -> None:
+        """Volta o cadastro. A conta continua encerrada: reativá-la é outra operação, em Usuários."""
+        employee.restore()
+        employee.deactivated_at = None
+        employee.status = status
         await self.repo.update_employee(employee)
+        await self._audit_employee("employee.reactivated", employee, {"status": status}, actor)
+
+    async def _audit_employee(self, event_type: str, employee: Employee, data: dict, actor: Actor) -> None:
+        """Mesma transação da mudança: sem o registro, a mudança também não vale. Sem dados pessoais no evento."""
+        await AuditRepository(self.session).create(
+            event_type=event_type, entity_type="employee", entity_id=employee.id, data=data, user_id=actor.id
+        )

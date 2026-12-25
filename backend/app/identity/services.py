@@ -12,6 +12,7 @@ from typing import Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.repository import AuditRepository
+from app.core.access import has_permission
 from app.core.exceptions import (
     AppException,
     BusinessRuleException,
@@ -19,6 +20,7 @@ from app.core.exceptions import (
     ForbiddenException,
     NotFoundException,
     UnauthorizedException,
+    ValidationException,
 )
 from app.core.security import create_access_token, hash_password, verify_password
 from app.identity.models import Permission, Role, UserAccount
@@ -283,6 +285,7 @@ class IdentityService:
     async def _ensure_not_last_admin(self, target: UserAccount) -> None:
         """Impede ficar sem nenhum administrador ativo."""
         if target.is_admin and target.is_active and target.deleted_at is None:
+            await self.repo.serialize_admin_changes()
             if await self.repo.count_active_admins(exclude_user_id=target.id) == 0:
                 raise ConflictException("Não é possível remover, desativar ou rebaixar o último administrador ativo.")
 
@@ -294,6 +297,7 @@ class IdentityService:
             raise ForbiddenException("Apenas administradores podem criar outro administrador.")
         roles = await self._resolve_roles(schema.role_ids)
         self._ensure_can_grant_roles(actor, roles)
+        await self._ensure_employee_not_offboarded(schema.employee_id)
 
         user = UserAccount(
             employee_id=schema.employee_id,
@@ -314,7 +318,13 @@ class IdentityService:
 
     async def update_user(self, user_id: uuid.UUID, schema: UserAccountUpdate, actor: Actor) -> UserAccount:
         user = await self.get_user(user_id, include_inactive=True)
+        if schema.is_active:
+            await self._ensure_employee_not_offboarded(user.employee_id, unless=user.is_active)
+        user = await self._lock_user(user_id)
         self._ensure_can_manage_user(actor, user)
+        reactivating = bool(schema.is_active) and not user.is_active
+        if reactivating:
+            self._require_explicit_access(user, schema)
         if schema.is_admin is not None and schema.is_admin != user.is_admin and not actor.is_admin:
             raise ForbiddenException("Apenas administradores podem conceder ou retirar o papel de administrador.")
         # rebaixar ou desativar o último administrador deixaria o sistema sem gestão
@@ -350,6 +360,7 @@ class IdentityService:
         if schema.is_active is not None:
             if schema.is_active != user.is_active:
                 self._revoke_sessions(user)
+                await self.repo.invalidate_password_resets(user.id)
                 changes.append("is_active")
             user.is_active = schema.is_active
             if not schema.is_active and user.deleted_at is None:
@@ -357,19 +368,84 @@ class IdentityService:
             elif schema.is_active and user.deleted_at is not None:
                 user.restore()
 
+        if reactivating:
+            removed = sorted(user.critical_permissions)
+            user.critical_grants.clear()
+            await self._audit(
+                "identity.user_reactivated", user.id,
+                {"is_admin": user.is_admin, "roles": sorted(r.name for r in user.roles), "critical_removed": removed},
+                actor.id,
+            )
+
         updated = await self.repo.update_user(user)
         if changes:
             await self._audit("identity.user_updated", user.id, {"changed": changes}, actor.id)
         return updated
 
-    async def delete_user(self, user_id: uuid.UUID, actor: Actor) -> None:
-        user = await self.get_user(user_id, include_inactive=True)
+    # --- Conta x colaborador desligado (ADR-028) ----------------------------------------------------
+
+    async def _lock_user(self, user_id: uuid.UUID) -> UserAccount:
+        user = await self.repo.lock_user(user_id=user_id)
+        if not user:
+            raise NotFoundException("Usuário", user_id)
+        return user
+
+    async def _ensure_employee_not_offboarded(self, employee_id: uuid.UUID | None, *, unless: bool = False) -> None:
+        """Trava o colaborador: um desligamento simultâneo espera, ou já é visto aqui."""
+        if employee_id is None:
+            return
+        employee = await self.repo.lock_employee(employee_id)
+        if employee is not None and employee.is_offboarded and not unless:
+            raise ConflictException(
+                "O colaborador desta conta está desligado. Reative o cadastro do colaborador antes.",
+                {"rule": "identity.employee_offboarded"},
+            )
+
+    @staticmethod
+    def _require_explicit_access(user: UserAccount, schema: UserAccountUpdate) -> None:
+        """Reativar é conceder acesso de novo: os perfis antigos não voltam sem alguém os informar."""
+        if schema.role_ids is None or (user.is_admin and schema.is_admin is None):
+            raise ValidationException(
+                "Para reativar a conta, informe os perfis (role_ids) e, se for administradora, is_admin.",
+                {"rule": "identity.reactivation_explicit_access"},
+            )
+
+    async def close_account_of_employee(self, employee_id: uuid.UUID, actor: Actor, *, offboarding: bool) -> str:
+        """
+        Encerra a conta local de quem está sendo desligado, sem commit (a transação é de quem chama).
+
+        Devolve ``none`` (sem conta), ``already_closed`` ou ``closed``. ``offboarding=False`` é a repetição do
+        desligamento: só exige permissão se ainda houver conta aberta a encerrar.
+        """
+        user = await self.repo.lock_user(employee_id=employee_id)
+        if user is None:
+            return "none"
+        is_open = user.is_active or user.deleted_at is None
+        if not is_open and not offboarding:
+            return "already_closed"
+        if not has_permission(actor.is_admin, actor.permissions, "identity.users.update"):
+            raise ForbiddenException(
+                "Este colaborador tem conta de acesso: para desligar, é necessária também a permissão "
+                "'identity.users.update'."
+            )
         self._ensure_can_manage_user(actor, user)
+        if not is_open:
+            return "already_closed"
+        await self._deactivate(user, actor, {"via": "employee_offboarding"})
+        return "closed"
+
+    async def _deactivate(self, user: UserAccount, actor: Actor, data: dict) -> None:
         await self._ensure_not_last_admin(user)
         self._revoke_sessions(user)
         user.soft_delete()
+        await self.repo.invalidate_password_resets(user.id)
         await self.repo.update_user(user)
-        await self._audit("identity.user_deactivated", user.id, {}, actor.id)
+        await self._audit("identity.user_deactivated", user.id, data, actor.id)
+
+    async def delete_user(self, user_id: uuid.UUID, actor: Actor) -> None:
+        user = await self._lock_user(user_id)
+        self._ensure_can_manage_user(actor, user)
+        await self._deactivate(user, actor, {})
 
     async def update_password(
         self, user_id: uuid.UUID, schema: UserAccountPasswordUpdate, actor: Actor

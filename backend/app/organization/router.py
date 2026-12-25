@@ -12,10 +12,11 @@ import aiofiles
 
 from app.audit.repository import AuditRepository
 from app.core.access import AccessContext
-from app.core.dependencies import get_access_context, get_current_user_id, require_permission
+from app.core.dependencies import get_access_context, get_current_user_id, get_token_payload, require_permission
 from app.config import get_settings
 from app.core.exceptions import ValidationException
 from app.database import get_db
+from app.identity.services import Actor
 from app.organization.schemas import (
     CompanyCreate,
     CompanyOut,
@@ -227,13 +228,13 @@ async def get_employee(employee_id: uuid.UUID, db: AsyncSession = Depends(get_db
 
 
 @router.patch("/employees/{employee_id}", response_model=EmployeeOut, dependencies=[Depends(require_permission("organization.employees.update"))])
-async def update_employee(employee_id: uuid.UUID, schema: EmployeeUpdate, db: AsyncSession = Depends(get_db)):
+async def update_employee(employee_id: uuid.UUID, schema: EmployeeUpdate, db: AsyncSession = Depends(get_db), payload: dict = Depends(get_token_payload)):
     service = OrganizationService(db)
-    return await service.update_employee(employee_id, schema)
+    return await service.update_employee(employee_id, schema, Actor.from_payload(payload))
 
 
 @router.delete("/employees/{employee_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission("organization.employees.update"))])
-async def delete_employee(employee_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def delete_employee(employee_id: uuid.UUID, db: AsyncSession = Depends(get_db), payload: dict = Depends(get_token_payload)):
     service = OrganizationService(db)
-    await service.delete_employee(employee_id)
+    await service.delete_employee(employee_id, Actor.from_payload(payload))
     return None

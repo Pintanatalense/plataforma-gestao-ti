@@ -122,6 +122,14 @@ class OrganizationRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def lock_employee(self, employee_id: uuid.UUID) -> Employee | None:
+        """Colaborador travado até o fim da transação e relido do banco (desligamento, reativação e vínculo de conta)."""
+        stmt = select(Employee).options(
+            selectinload(Employee.sector).selectinload(Sector.unit)
+        ).where(Employee.id == employee_id).with_for_update().execution_options(populate_existing=True)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def get_employee_by_registration(self, registration_number: str) -> Employee | None:
         stmt = select(Employee).where(Employee.registration_number == registration_number)
         result = await self.session.execute(stmt)

@@ -60,6 +60,10 @@
           <button mat-icon-button color="accent" (click)="resetPassword(element.id)" title="Resetar Senha">
             <mat-icon>lock_reset</mat-icon>
           </button>
+          <button mat-icon-button *ngIf="!element.is_active" (click)="openDialog(element, true)"
+                  title="Reativar conta" [attr.data-testid]="'reactivate-' + element.email">
+            <mat-icon>person_add</mat-icon>
+          </button>
           <button mat-icon-button color="warn" (click)="deleteUser(element.id)" title="Excluir/Inativar">
             <mat-icon>delete</mat-icon>
           </button>

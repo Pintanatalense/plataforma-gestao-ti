@@ -23,6 +23,8 @@ _SECURITY_EVENTS = {
     "organization.company_updated",
     "organization.company_logo_updated",
     "assets.statement_template_changed",
+    "employee.offboarded",
+    "employee.reactivated",
 }
 
 

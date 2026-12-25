@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
+from app.identity.models import UserAccount
 from app.notifications.channels.in_app import INBOX_CHANNEL
 from app.notifications.models import Notification
 from app.notifications.schemas import NotificationOut
@@ -29,6 +30,11 @@ async def _push(payload: str) -> None:
     if user_id not in manager.active_connections:
         return  # ninguém deste processo para receber
     async with AsyncSessionLocal() as session:
+        active = (
+            await session.execute(select(UserAccount.is_active).where(UserAccount.id == user_id))
+        ).scalar_one_or_none()
+        if not active:
+            return  # conexão aberta antes de a conta ser encerrada: não recebe mais nada
         notification = (
             await session.execute(select(Notification).where(Notification.id == notification_id))
         ).scalar_one_or_none()

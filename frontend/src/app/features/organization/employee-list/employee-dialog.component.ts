@@ -60,6 +60,12 @@ import { OrganizationService, Employee, Sector } from '../../../core/services/or
         </mat-form-field>
 
         <mat-slide-toggle formControlName="is_active" *ngIf="data"> Ativo </mat-slide-toggle>
+        <p class="access-hint" *ngIf="data?.is_active && !form.value.is_active">
+          Ao salvar, o colaborador será desligado e a conta de acesso dele, se houver, será encerrada.
+        </p>
+        <p class="access-hint" *ngIf="data && !data.is_active && form.value.is_active">
+          Só o cadastro volta. A conta de acesso continua encerrada até ser reativada em Usuários.
+        </p>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -77,6 +83,10 @@ import { OrganizationService, Employee, Sector } from '../../../core/services/or
         gap: 16px;
         margin-top: 8px;
         min-width: 320px;
+      }
+      .access-hint {
+        margin: 0;
+        font-size: 13px;
       }
     `,
   ],

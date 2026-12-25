@@ -66,6 +66,10 @@ Em **Organização > Empresa** (permissão de leitura/edição da empresa) alter
 
 Quem tem apenas permissão de editar usuários **não** pode conceder o papel de administrador, dar permissões que não possui nem alterar a conta de um administrador; o último administrador ativo não pode ser inativado ou rebaixado.
 
+**Desligar um colaborador:** em **Organização > Colaboradores**, exclua ou desmarque *Ativo*. A conta de acesso, se houver, é encerrada junto e as sessões caem na hora; por isso é preciso também a permissão de alterar usuários. O histórico e os equipamentos em posse continuam registrados. Acessos externos (e-mail, VPN etc.) **não** são encerrados pelo sistema. **Afastamento** não altera o acesso.
+
+**Reativar:** reative primeiro o colaborador; a conta continua encerrada. Se a pessoa deve voltar a entrar, use **Identidade > Usuários > Reativar conta** e confira os perfis. Permissões críticas precisam ser concedidas de novo. Veja [ADR-028](decisions/ADR-028-central-do-colaborador.md).
+
 ---
 
 ## 3. Perfis, permissões e acesso efetivo
