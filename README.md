@@ -219,6 +219,7 @@ make ci-local                             # mesmas verificações do CI, em cont
 | [`docs/06-manual-de-utilizacao.md`](docs/06-manual-de-utilizacao.md) | Manual do Service Desk |
 | [`docs/09-seguranca-e-auditoria.md`](docs/09-seguranca-e-auditoria.md) | Segurança e auditoria |
 | [`docs/10-solucao-de-problemas.md`](docs/10-solucao-de-problemas.md) | Solução de problemas |
+| [`docs/runbooks/vm-desenvolvimento.md`](docs/runbooks/vm-desenvolvimento.md) | VM de desenvolvimento (Debian 13, Docker, Claude Code) |
 | [`docs/decisions/`](docs/decisions/) | Decisões de arquitetura (ADRs) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Histórico de versões |
 

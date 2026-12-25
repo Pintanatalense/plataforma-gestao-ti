@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Documentação
 
+- **VM de desenvolvimento:** runbook (`docs/runbooks/vm-desenvolvimento.md`) e `scripts/dev-vm-bootstrap.sh`, que confere o acesso ao Docker, gera o `.env` e sobe a pilha de desenvolvimento; pode ser repetido.
 - **Chamados vinculados:** roteiro de teste entre setores (Etapa 10c do `docs/12`), seção no manual de utilização, validação registrada no ADR-026 e a solução do erro 500 que aparece em desenvolvimento quando o código é atualizado sem reconstruir a imagem (`docs/10`, item 5b).
 
 ## [0.2.0] — 2026-11-06

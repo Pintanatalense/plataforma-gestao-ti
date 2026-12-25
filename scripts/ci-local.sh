@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
 done
 
 command -v docker >/dev/null || { echo "Docker não encontrado. Instale/ligue o Docker Desktop." >&2; exit 2; }
-docker info >/dev/null 2>&1 || { echo "O Docker não está respondendo. Ligue o Docker Desktop e tente de novo." >&2; exit 2; }
+docker info >/dev/null 2>&1 || { echo "O Docker não está respondendo. Ligue o Docker Desktop (no Linux: o serviço docker, com seu usuário no grupo docker) e tente de novo." >&2; exit 2; }
 
 # ---------------------------------------------------------------------------
 # Quais áreas rodar
