@@ -89,6 +89,51 @@ describe('Ficha do colaborador', () => {
     expect(el().querySelector('[data-testid="pending-return"]')!.textContent).toContain('2 equipamento(s)');
   });
 
+  describe('processo de desligamento', () => {
+    const OFF = '2026-05-10T12:00:00Z';
+    const open = async (employee: object, processes: object[]) => {
+      vi.spyOn(TestBed.inject(AuthService), 'hasPermission').mockReturnValue(true);
+      backend.expectOne(`${BASE}/e1/record`).flush(record({}, employee));
+      const request = backend.expectOne((r) => r.url === '/api/v1/offboardings');
+      expect(request.request.params.get('employee_id')).toBe('e1');
+      request.flush(processes);
+      await settle();
+    };
+    const has = (id: string) => !!el().querySelector(`[data-testid="${id}"]`);
+    const off = { is_active: false, status: 'DESLIGADO', deactivated_at: OFF };
+    const done = { id: 'p1', status: 'COMPLETED', closed_at: '2026-05-11T12:00:00Z' };
+
+    it('desligamento já concluído: leva ao processo em vez de oferecer outro', async () => {
+      await open(off, [done]);
+      expect(el().querySelector('[data-testid="offboarding-done"]')!.getAttribute('href')).toBe('/offboardings/p1');
+      expect(has('offboarding-start')).toBe(false);
+    });
+
+    it('processo em andamento tem preferência sobre um concluído', async () => {
+      await open(off, [{ id: 'p2', status: 'OPEN', closed_at: null }, done]);
+      expect(el().querySelector('[data-testid="offboarding-link"]')!.getAttribute('href')).toBe('/offboardings/p2');
+      expect(has('offboarding-done')).toBe(false);
+    });
+
+    it('quem voltou, ou foi desligado de novo depois daquele processo, pode ter outro', async () => {
+      await open({}, [done]);
+      expect(has('offboarding-start')).toBe(true);
+      params.next(convertToParamMap({ id: 'e2' }));
+      backend.expectOne(`${BASE}/e2/record`).flush(record({}, { ...off, id: 'e2', deactivated_at: '2026-08-01T12:00:00Z' }));
+      backend.expectOne((r) => r.url === '/api/v1/offboardings').flush([done]);
+      await settle();
+      expect(has('offboarding-start')).toBe(true);
+    });
+
+    it('processo cancelado não impede abrir outro, e a confirmação não diz que o desligado está ativo', async () => {
+      await open(off, [{ ...done, status: 'CANCELED' }]);
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      (el().querySelector('[data-testid="offboarding-start"]') as HTMLButtonElement).click();
+      expect(ask.mock.calls[0][0]).toContain('já está desligada');
+      expect(ask.mock.calls[0][0]).not.toContain('continua ativa');
+    });
+  });
+
   it('falha numa parte não derruba a ficha nem parece lista vazia', async () => {
     backend.expectOne(`${BASE}/e1/record`).flush(record());
     backend.expectOne((r) => r.url === `${BASE}/e1/tickets`).flush({}, { status: 500, statusText: 'x' });

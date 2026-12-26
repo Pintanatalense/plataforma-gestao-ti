@@ -19,7 +19,7 @@ import {
   EmployeeTicket,
   Page
 } from '../../../core/services/employee-center.service';
-import { OFFBOARDING_PERMISSION, OffboardingService } from '../../../core/services/offboarding.service';
+import { OFFBOARDING_PERMISSION, OffboardingService, OffboardingSummary } from '../../../core/services/offboarding.service';
 import {
   EMPLOYEE_STATUS_LABELS,
   EMPLOYMENT_TYPE_LABELS,
@@ -76,6 +76,8 @@ export class EmployeeDetailComponent implements OnInit {
 
   /** Processo aberto desta pessoa; o botão de iniciar só aparece quando se sabe que não há um. */
   openProcessId: string | null = null;
+  /** Processo concluído que tratou o desligamento atual: não faz sentido oferecer outro. */
+  completedProcessId: string | null = null;
   canStartOffboarding = false;
   starting = false;
 
@@ -89,6 +91,7 @@ export class EmployeeDetailComponent implements OnInit {
       this.record = null;
       this.assets = null;
       this.openProcessId = null;
+      this.completedProcessId = null;
       this.canStartOffboarding = false;
       this.load();
     });
@@ -140,19 +143,30 @@ export class EmployeeDetailComponent implements OnInit {
   private loadOffboarding(): void {
     if (!this.can(OFFBOARDING_PERMISSION)) return;
     const id = this.id;
-    this.offboarding.list({ status: 'OPEN', employee_id: id }, 1, 0).subscribe({
+    // vêm os abertos primeiro
+    this.offboarding.list({ employee_id: id }, 50, 0).subscribe({
       next: ({ items }) => {
         if (id !== this.id) return;
-        this.openProcessId = items[0]?.id ?? null;
-        this.canStartOffboarding = !items.length;
+        this.openProcessId = items.find((p) => p.status === 'OPEN')?.id ?? null;
+        this.completedProcessId = items.find((p) => p.status === 'COMPLETED' && this.closedCurrentOffboarding(p))?.id ?? null;
+        this.canStartOffboarding = !this.openProcessId && !this.completedProcessId;
         this.cdr.markForCheck();
       },
       error: () => {} // atalho: o processo continua acessível pelo menu Desligamentos
     });
   }
 
+  /** Quem voltou e foi desligado de novo depois daquele processo pode precisar de outro. */
+  private closedCurrentOffboarding(process: OffboardingSummary): boolean {
+    const since = this.record?.employee.deactivated_at;
+    return this.status === 'DESLIGADO' && (!since || !process.closed_at || new Date(process.closed_at) >= new Date(since));
+  }
+
   startOffboarding(): void {
-    if (!confirm('Abrir o processo de desligamento? Isso cria o checklist; a pessoa continua ativa até você executar o desligamento.')) {
+    const effect = this.status === 'DESLIGADO'
+      ? 'a pessoa já está desligada, e o processo acompanha o que falta.'
+      : 'a pessoa continua ativa até você executar o desligamento.';
+    if (!confirm(`Abrir o processo de desligamento? Isso cria o checklist; ${effect}`)) {
       return;
     }
     this.starting = true;
