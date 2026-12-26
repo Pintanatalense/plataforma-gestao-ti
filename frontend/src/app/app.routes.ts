@@ -69,6 +69,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/organization/employee-detail/employee-detail.component').then(m => m.EmployeeDetailComponent)
       },
       {
+        path: 'offboardings',
+        canActivate: [permissionGuard('organization.offboarding.manage')],
+        loadComponent: () => import('./features/organization/offboarding/offboarding-list.component').then(m => m.OffboardingListComponent)
+      },
+      {
+        path: 'offboardings/:id',
+        canActivate: [permissionGuard('organization.offboarding.manage')],
+        loadComponent: () => import('./features/organization/offboarding/offboarding-detail.component').then(m => m.OffboardingDetailComponent)
+      },
+      {
         path: 'identity/users',
         canActivate: [permissionGuard('identity.users.read')],
         loadComponent: () => import('./features/identity/user-list/user-list.component').then(m => m.UserList)

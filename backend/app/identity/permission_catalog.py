@@ -63,6 +63,12 @@ CATALOG: tuple[PermissionSpec, ...] = (
     PermissionSpec("organization.employees.read", "Ver colaboradores", "Ler colaboradores", "leitura"),
     PermissionSpec("organization.employees.create", "Cadastrar colaboradores", "Criar colaboradores", "alteracao"),
     PermissionSpec("organization.employees.update", "Editar colaboradores", "Editar e excluir colaboradores", "alteracao"),
+    PermissionSpec(
+        "organization.offboarding.manage",
+        "Conduzir desligamentos",
+        "Ver e conduzir processos de desligamento: checklist, responsáveis e equipamentos pendentes (dado confidencial)",
+        "alteracao",
+    ),
     # Usuários e perfis
     PermissionSpec("identity.users.read", "Ver usuários", "Ler usuários e suas concessões", "leitura"),
     PermissionSpec("identity.users.create", "Criar usuários", "Criar usuários", "administracao"),

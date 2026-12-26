@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,7 @@ import {
   EmployeeTicket,
   Page
 } from '../../../core/services/employee-center.service';
+import { OFFBOARDING_PERMISSION, OffboardingService } from '../../../core/services/offboarding.service';
 import {
   EMPLOYEE_STATUS_LABELS,
   EMPLOYMENT_TYPE_LABELS,
@@ -55,6 +56,8 @@ export class EmployeeDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private center = inject(EmployeeCenterService);
   private organization = inject(OrganizationService);
+  private offboarding = inject(OffboardingService);
+  private router = inject(Router);
   private auth = inject(AuthService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
@@ -71,6 +74,11 @@ export class EmployeeDetailComponent implements OnInit {
   tickets = emptySection<EmployeeTicket>();
   movements = emptySection<EmployeeMovement>();
 
+  /** Processo aberto desta pessoa; o botão de iniciar só aparece quando se sabe que não há um. */
+  openProcessId: string | null = null;
+  canStartOffboarding = false;
+  starting = false;
+
   readonly assetStatus = ASSET_STATUS_LABELS;
   readonly movementLabels = MOVEMENT_LABELS;
   readonly ticketStatus = TICKET_STATUS_LABELS;
@@ -80,6 +88,8 @@ export class EmployeeDetailComponent implements OnInit {
       this.id = params.get('id') ?? '';
       this.record = null;
       this.assets = null;
+      this.openProcessId = null;
+      this.canStartOffboarding = false;
       this.load();
     });
   }
@@ -94,6 +104,7 @@ export class EmployeeDetailComponent implements OnInit {
         this.record = record;
         this.isLoading = false;
         this.loadTickets();
+        this.loadOffboarding();
         if (record.sections.assets) {
           this.loadAssets();
           this.loadMovements();
@@ -121,6 +132,35 @@ export class EmployeeDetailComponent implements OnInit {
       error: (err) => {
         if (id !== this.id) return;
         this.assetsError = apiErrorMessage(err, 'Não foi possível carregar os equipamentos.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  private loadOffboarding(): void {
+    if (!this.can(OFFBOARDING_PERMISSION)) return;
+    const id = this.id;
+    this.offboarding.list({ status: 'OPEN', employee_id: id }, 1, 0).subscribe({
+      next: ({ items }) => {
+        if (id !== this.id) return;
+        this.openProcessId = items[0]?.id ?? null;
+        this.canStartOffboarding = !items.length;
+        this.cdr.markForCheck();
+      },
+      error: () => {} // atalho: o processo continua acessível pelo menu Desligamentos
+    });
+  }
+
+  startOffboarding(): void {
+    if (!confirm('Abrir o processo de desligamento? Isso cria o checklist; a pessoa continua ativa até você executar o desligamento.')) {
+      return;
+    }
+    this.starting = true;
+    this.offboarding.open(this.id).subscribe({
+      next: (process) => this.router.navigate(['/offboardings', process.id]),
+      error: (err) => {
+        this.starting = false;
+        this.snackBar.open(apiErrorMessage(err, 'Não foi possível abrir o processo.'), 'Fechar', { duration: 5000 });
         this.cdr.markForCheck();
       }
     });

@@ -1,0 +1,30 @@
+.page-container { display: flex; flex-direction: column; gap: 16px; }
+h1 { margin: 0; font-size: 24px; font-weight: 700; color: #0f172a; }
+h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.subtitle, .muted { margin: 4px 0 0; color: #64748b; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.spacer { flex: 1; }
+.back { align-self: flex-start; }
+.card { padding: 16px 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #475569; }
+.badge.warn { background: #fff7ed; color: #b45309; }
+.badge.ok { background: #ecfdf5; color: #047857; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #475569; }
+label.inline { flex-direction: row; align-items: center; }
+input:not([type='checkbox']), select, textarea {
+  padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit;
+}
+.checks { margin: 0; padding: 0; list-style: none; }
+.checks li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.checks .ok { color: #047857; }
+.checks .todo { color: #b45309; }
+.task { padding: 14px 0; border-top: 1px solid #e2e8f0; }
+.task:first-of-type { border-top: 0; }
+.task .title { font-weight: 600; overflow-wrap: anywhere; }
+.task .fields { margin-top: 10px; align-items: flex-end; }
+.task .note { flex: 1; min-width: 220px; }
+.late { color: #b91c1c; }
+.table-container { overflow-x: auto; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; }
+th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+th { font-size: 13px; color: #475569; background: #f8fafc; }

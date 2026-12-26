@@ -237,7 +237,8 @@ export class SidebarComponent implements OnInit {
         { icon: 'domain', label: 'Empresa', route: '/organization/company', permission: 'organization.company.read' },
         { icon: 'business', label: 'Unidades', route: '/organization', permission: 'organization.units.read' },
         { icon: 'account_tree', label: 'Setores', route: '/organization/sectors', permission: 'organization.sectors.read' },
-        { icon: 'badge', label: 'Colaboradores', route: '/organization/employees', permission: 'organization.employees.read' }
+        { icon: 'badge', label: 'Colaboradores', route: '/organization/employees', permission: 'organization.employees.read' },
+        { icon: 'person_off', label: 'Desligamentos', route: '/offboardings', permission: 'organization.offboarding.manage' }
       ]
     },
     {

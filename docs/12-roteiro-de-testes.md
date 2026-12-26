@@ -187,6 +187,16 @@ Valida o chamado principal com etapas (subchamados) para vários setores e, prin
 3. Entregue um ativo à pessoa e registre a devolução. **Esperado:** ele sai de *Com o colaborador* e entra em *Já devolvidos*, com as datas.
 4. Entre com um usuário que só tem *Ver colaboradores*. **Esperado:** a ficha abre sem as abas de equipamentos e movimentações e sem a conta de acesso; os chamados mostram só os que ele poderia abrir.
 
+## Etapa 10e — Desligamento operacional
+
+1. Com um administrador, abra a ficha de uma pessoa **com conta e com um ativo em uso** e clique em **Iniciar desligamento**. **Esperado:** abre o processo com 5 tarefas; a pessoa continua ativa e consegue entrar no sistema.
+2. Confira a *Conferência automática*. **Esperado:** colaborador ativo, conta aberta e 1 equipamento pendente; **Concluir** desabilitado.
+3. Marque uma tarefa como *Não se aplica* sem observação. **Esperado:** recusado. Com observação, aceito.
+4. Clique em **Desligar e encerrar acesso agora**. **Esperado:** a sessão da pessoa cai; as duas primeiras conferências ficam verdes.
+5. Registre a devolução na tela do ativo e volte. **Esperado:** o equipamento passa para *Devolvidos durante o processo*.
+6. Conclua as tarefas e o processo. **Esperado:** fica só para leitura, com o histórico de quem fez o quê.
+7. Entre com um usuário que edita colaboradores, mas não tem *Conduzir desligamentos*. **Esperado:** sem menu *Desligamentos* e sem botão na ficha.
+
 ## Etapa 11 — Atualização de uma instalação antiga (só se houver uma)
 
 Se existir instalação anterior com dados reais:

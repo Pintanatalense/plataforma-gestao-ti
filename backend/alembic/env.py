@@ -18,6 +18,7 @@ from app.database import Base
 # Importar todos os models aqui para que Alembic os detecte.
 # Descomente à medida que os módulos forem implementados:
 from app.organization import models as organization_models  # noqa: F401
+from app.offboarding import models as offboarding_models  # noqa: F401
 from app.identity import models as identity_models  # noqa: F401
 from app.service_desk import models as service_desk_models  # noqa: F401
 from app.assets import models as assets_models  # noqa: F401
