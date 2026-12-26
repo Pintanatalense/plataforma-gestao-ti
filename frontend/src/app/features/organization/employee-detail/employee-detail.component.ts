@@ -1,3 +1,4 @@
+import { ComponentType } from '@angular/cdk/portal';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,8 +11,9 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/http/api-error';
-import { ASSET_STATUS_LABELS, MOVEMENT_LABELS, TICKET_STATUS_LABELS } from '../../../core/i18n/asset-labels';
+import { ASSET_STATUS_LABELS, CONDITION_LABELS, MOVEMENT_LABELS, TICKET_STATUS_LABELS } from '../../../core/i18n/asset-labels';
 import {
+  Custody,
   EmployeeAssets,
   EmployeeCenterService,
   EmployeeMovement,
@@ -26,6 +28,8 @@ import {
   OrganizationService,
   employeeStatus
 } from '../../../core/services/organization.service';
+import { DeliverAssetsDialogComponent } from '../../../shared/components/asset-batch/deliver-assets-dialog.component';
+import { ReturnAssetsDialogComponent } from '../../../shared/components/asset-batch/return-assets-dialog.component';
 import { LoadStateComponent } from '../../../shared/components/load-state/load-state.component';
 import { EmployeeDialogComponent } from '../employee-list/employee-dialog.component';
 
@@ -80,6 +84,7 @@ export class EmployeeDetailComponent implements OnInit {
   starting = false;
 
   readonly assetStatus = ASSET_STATUS_LABELS;
+  readonly conditionLabels = CONDITION_LABELS;
   readonly movementLabels = MOVEMENT_LABELS;
   readonly ticketStatus = TICKET_STATUS_LABELS;
 
@@ -214,6 +219,32 @@ export class EmployeeDetailComponent implements OnInit {
   /** Desligado ainda com equipamento: é o que a TI precisa recolher. */
   get pendingReturn(): number {
     return this.status === 'DESLIGADO' ? (this.record?.assets_in_custody ?? 0) : 0;
+  }
+
+  /** Em manutenção, o equipamento só sai pela tela do ativo (liberação ou baixa). */
+  get returnable(): Custody[] {
+    return this.assets?.current.filter((a) => a.status === 'IN_USE') ?? [];
+  }
+
+  deliver(): void {
+    this.moveAssets(DeliverAssetsDialogComponent, {}, 'Entrega registrada');
+  }
+
+  registerReturn(): void {
+    this.moveAssets(ReturnAssetsDialogComponent, { assets: this.returnable }, 'Devolução registrada');
+  }
+
+  private moveAssets(dialog: ComponentType<unknown>, data: object, done: string): void {
+    if (!this.record) return;
+    const { id, name } = this.record.employee;
+    this.dialog
+      .open(dialog, { width: '640px', maxWidth: '95vw', data: { employeeId: id, employeeName: name, ...data } })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.snackBar.open(done, 'Fechar', { duration: 3000 });
+        this.load();
+      });
   }
 
   edit(): void {

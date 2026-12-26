@@ -88,7 +88,10 @@
             </tbody>
           </table>
         </div>
-        <p class="muted">A devolução é registrada na tela do equipamento e aparece aqui sozinha.</p>
+        @if (isOpen && returnable.length && can('assets.movements.write')) {
+          <button mat-stroked-button (click)="registerReturn()" data-testid="return"><mat-icon>keyboard_return</mat-icon> Registrar devolução</button>
+        }
+        <p class="muted">Devoluções, liberações de manutenção e cancelamentos de reserva feitos na tela do equipamento também aparecem aqui.</p>
       } @else if (isOpen) {
         <p class="muted">Nada por devolver.</p>
       }

@@ -11,9 +11,13 @@ from app.movements.schemas import (
     AssetDeliveryRequest,
     AssetInspectionRequest,
     AssetMovementCreate,
+    AssetMovementDetail,
     AssetMovementResponse,
     AssetReserveRequest,
     AssetReturnRequest,
+    AssetTransferRequest,
+    BatchDeliveryRequest,
+    BatchReturnRequest,
 )
 from app.movements.services import AssetMovementService
 
@@ -26,7 +30,7 @@ def get_movement_service(db: AsyncSession = Depends(get_db)) -> AssetMovementSer
 
 @router.get(
     "/asset/{asset_id}",
-    response_model=list[AssetMovementResponse],
+    response_model=list[AssetMovementDetail],
     dependencies=[Depends(require_permission("assets.read"))],
 )
 async def list_movements_by_asset(
@@ -49,6 +53,55 @@ async def create_movement(
 ):
     """Registra uma nova movimentação para um ativo e atualiza seu status/alocação."""
     return await service.create_movement(data, current_user_id)
+
+
+@router.post(
+    "/deliveries",
+    response_model=list[AssetMovementResponse],
+    dependencies=[Depends(require_permission("assets.movements.write"))],
+)
+async def deliver_batch(
+    data: BatchDeliveryRequest,
+    current_user_id: uuid.UUID = Depends(get_current_user_id),
+    service: AssetMovementService = Depends(get_movement_service),
+):
+    """Entrega vários ativos à mesma pessoa. Tudo ou nada."""
+    return await service.deliver_batch(data, current_user_id)
+
+
+@router.post(
+    "/returns",
+    response_model=list[AssetMovementResponse],
+    dependencies=[Depends(require_permission("assets.movements.write"))],
+)
+async def return_batch(
+    data: BatchReturnRequest,
+    current_user_id: uuid.UUID = Depends(get_current_user_id),
+    service: AssetMovementService = Depends(get_movement_service),
+):
+    """Registra a devolução de vários ativos da mesma pessoa. Tudo ou nada."""
+    return await service.return_batch(data, current_user_id)
+
+
+@router.post(
+    "/{asset_id}/transfer",
+    response_model=AssetMovementResponse,
+    dependencies=[Depends(require_permission("assets.movements.write"))],
+)
+async def transfer_asset(
+    asset_id: uuid.UUID,
+    data: AssetTransferRequest,
+    current_user_id: uuid.UUID = Depends(get_current_user_id),
+    service: AssetMovementService = Depends(get_movement_service),
+):
+    """Transfere um ativo em uso diretamente para outro colaborador."""
+    return await service.transfer_asset(
+        asset_id=asset_id,
+        author_id=current_user_id,
+        employee_id=data.employee_id,
+        ticket_id=data.ticket_id,
+        notes=data.notes,
+    )
 
 
 @router.post(
@@ -124,6 +177,7 @@ async def return_asset(
         author_id=current_user_id,
         ticket_id=data.ticket_id,
         notes=data.notes,
+        condition=data.condition,
     )
 
 

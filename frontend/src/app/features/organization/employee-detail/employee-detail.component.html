@@ -96,6 +96,16 @@
         <mat-tab label="Equipamentos ({{ r.assets_in_custody }})">
           <app-load-state [loading]="!assets && !assetsError" [error]="assetsError" (retry)="loadAssets()">
             @if (assets; as a) {
+              @if (can('assets.movements.write')) {
+                <div class="asset-actions">
+                  @if (status !== 'DESLIGADO') {
+                    <button mat-stroked-button (click)="deliver()" data-testid="deliver"><mat-icon>handshake</mat-icon> Entregar equipamentos</button>
+                  }
+                  @if (returnable.length) {
+                    <button mat-stroked-button (click)="registerReturn()" data-testid="return"><mat-icon>keyboard_return</mat-icon> Registrar devolução</button>
+                  }
+                </div>
+              }
               <h2 class="section-title">Com o colaborador</h2>
               @if (a.current.length) {
                 <ng-container *ngTemplateOutlet="custody; context: { $implicit: a.current, mode: 'current' }"></ng-container>
@@ -161,6 +171,7 @@
                       <td>{{ m.from_employee || 'TI' }} → {{ m.to_employee || 'TI' }}</td>
                       <td>{{ m.author || '—' }}</td>
                       <td>
+                        @if (m.condition) { <strong>{{ conditionLabels[m.condition] || m.condition }}.</strong> }
                         {{ m.notes || '—' }}
                         @if (m.ticket_id) { <a [routerLink]="['/service-desk', m.ticket_id]">chamado</a> }
                       </td>
@@ -197,7 +208,7 @@
             <td>{{ item.serial_number || '—' }}</td>
             @if (mode === 'returned') {
               <td>{{ (item.received_at | date: 'dd/MM/yyyy') || 'sem registro' }} a {{ item.returned_at | date: 'dd/MM/yyyy' }}</td>
-              <td>{{ movementLabels[item.ended_by] || item.ended_by }}</td>
+              <td>{{ movementLabels[item.ended_by] || item.ended_by }}@if (item.condition) { ({{ conditionLabels[item.condition] || item.condition }}) }</td>
             } @else {
               <td>{{ assetStatus[item.status] || item.status }}</td>
               @if (mode === 'current') { <td>{{ (item.received_at | date: 'dd/MM/yyyy') || 'sem registro' }}</td> }

@@ -14,7 +14,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { HttpEventType, HttpResponse } from '@angular/common/http';
 
 import { Asset, AssetMovement, AssetService } from '../../../core/services/asset.service';
-import { Employee, OrganizationService, Unit } from '../../../core/services/organization.service';
+import { Employee, OrganizationService, Unit, employeeStatus } from '../../../core/services/organization.service';
+import { CONDITION_LABELS } from '../../../core/i18n/asset-labels';
 import { AttachmentsService, Attachment } from '../../../core/services/attachments.service';
 import { AttachmentsComponent } from '../../../shared/components/attachments/attachments.component';
 import { apiErrorMessage } from '../../../core/http/api-error';
@@ -67,14 +68,18 @@ export class AssetDetailComponent implements OnInit {
   isLoading = true;
   errorMessage = '';
 
+  readonly conditions = Object.entries(CONDITION_LABELS);
+  readonly conditionLabels = CONDITION_LABELS;
+
   isUploadingStatement = false;
   uploadProgress = 0;
 
   // Action Modals State
-  activeModal: 'reserve' | 'deliver' | 'return' | 'inspect' | null = null;
+  activeModal: 'reserve' | 'deliver' | 'transfer' | 'return' | 'inspect' | null = null;
   actionForm: FormGroup = this.fb.group({
     employee_id: [''],
     notes: [''],
+    condition: ['GOOD'],
     send_to_maintenance: [false]
   });
 
@@ -453,11 +458,12 @@ export class AssetDetailComponent implements OnInit {
   // Lifecycle Actions
   // =========================================================================
 
-  openModal(type: 'reserve' | 'deliver' | 'return' | 'inspect'): void {
+  openModal(type: 'reserve' | 'deliver' | 'transfer' | 'return' | 'inspect'): void {
     this.activeModal = type;
     this.actionForm.reset({
-      employee_id: this.asset?.employee_id || '',
+      employee_id: type === 'transfer' ? '' : this.asset?.employee_id || '',
       notes: '',
+      condition: 'GOOD',
       send_to_maintenance: false
     });
   }
@@ -507,10 +513,38 @@ export class AssetDetailComponent implements OnInit {
     });
   }
 
+  confirmTransfer(): void {
+    if (!this.asset) return;
+    const { employee_id, notes } = this.actionForm.value;
+    if (!employee_id) {
+      this.snackBar.open('Selecione quem vai receber o ativo.', 'OK', { duration: 3500 });
+      return;
+    }
+    this.assetService.transferAsset(this.asset.id, { employee_id, notes }).subscribe({
+      next: () => {
+        this.snackBar.open('Ativo transferido. Gere um novo termo para quem recebeu.', 'OK', { duration: 4500 });
+        this.closeModal();
+        this.refreshData();
+      },
+      error: (err) => this.showError(err)
+    });
+  }
+
+  /** Quem pode receber agora: não desligados e, na transferência, ninguém que já esteja com o ativo. */
+  get recipients(): Employee[] {
+    return this.employees.filter(
+      (e) => employeeStatus(e) !== 'DESLIGADO' && !(this.activeModal === 'transfer' && e.id === this.asset?.employee_id)
+    );
+  }
+
   confirmReturn(): void {
     if (!this.asset) return;
-    const { notes } = this.actionForm.value;
-    this.assetService.returnAsset(this.asset.id, { notes }).subscribe({
+    const { notes, condition } = this.actionForm.value;
+    if (condition !== 'GOOD' && !notes?.trim()) {
+      this.snackBar.open('Descreva nas observações o dano ou o que está faltando.', 'OK', { duration: 3500 });
+      return;
+    }
+    this.assetService.returnAsset(this.asset.id, { notes, condition }).subscribe({
       next: () => {
         this.snackBar.open('Devolução registrada. O ativo está agora aguardando inspeção técnica.', 'OK', { duration: 3500 });
         this.closeModal();
@@ -561,7 +595,7 @@ export class AssetDetailComponent implements OnInit {
       RETURN: 'Devolução Física',
       INSPECTION_RELEASE: 'Liberação pós-inspeção',
       MAINTENANCE: 'Envio para Manutenção',
-      TRANSFER: 'Transferência de Unidade',
+      TRANSFER: 'Transferência',
       DECOMMISSION: 'Baixa Definitiva'
     };
     return map[type] || type;

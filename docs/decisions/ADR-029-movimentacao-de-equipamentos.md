@@ -1,0 +1,41 @@
+# ADR-029 — Transferência direta, condição na devolução e movimentação em lote
+
+**Status:** proposto; implementado em `feat/movimentacao-de-equipamentos` para revisão (2026-12-26).
+
+## Contexto
+
+- Passar um equipamento de uma pessoa para outra exigia devolver, inspecionar e entregar de novo, ou editar o cadastro do
+  ativo, sem registro claro do motivo.
+- A devolução não dizia como o equipamento voltou.
+- Admissões e desligamentos envolvem vários equipamentos, registrados um a um.
+- A rota genérica de movimentação aceitava combinações incoerentes, como transferir para uma pessoa um ativo que continuava
+  "em estoque". Também era possível entregar a outra pessoa um ativo reservado.
+- O histórico do ativo mostrava "Colaborador" no lugar do nome de quem já tinha sido desligado.
+
+## Decisão
+
+1. **Transferência direta** (`POST /movements/{id}/transfer`): só de ativo em uso com alguém, para outra pessoa não
+   desligada. Não passa por estoque nem inspeção. Quem precisa conferir o equipamento usa a devolução.
+2. **Condição na devolução:** coluna opcional `asset_movements.condition` (`GOOD`, `DAMAGED`, `INCOMPLETE`). Dano ou falta
+   exige descrição. É opcional na API, para não quebrar quem já a usa. A condição é o relato de quem recebeu; a inspeção
+   técnica continua sendo a etapa que libera o ativo.
+3. **Lotes** (`POST /movements/deliveries` e `/returns`): até 50 ativos de uma pessoa, **tudo ou nada**. A recusa diz qual
+   patrimônio a causou. Na devolução, informa-se com quem os ativos deveriam estar; se algum mudou de mãos, nada é gravado.
+4. **Coerência:** ativo em estoque, aguardando inspeção ou baixado não tem responsável, em nenhuma movimentação. Ativo
+   reservado para alguém só é entregue a essa pessoa; para outra, cancela-se a reserva antes.
+5. O histórico do ativo traz os nomes gravados no cadastro, inclusive de desligados, e quem registrou.
+
+Tudo usa a permissão existente `assets.movements.write` e o mesmo serviço, com as mesmas travas.
+
+## Alternativas consideradas
+
+- **Lote parcial (grava o que der):** exigiria uma tela de reconciliação e deixaria a dúvida sobre o que foi feito.
+- **Dano manda direto para manutenção:** tiraria da inspeção a decisão que hoje é dela.
+
+## Consequências
+
+- **Mudança de comportamento:** entregar a outra pessoa um ativo reservado passa a responder 409, inclusive a partir do
+  chamado. Transferir pela rota genérica um ativo que não está em uso passa a responder 400.
+- O termo de responsabilidade é gerado com o responsável atual: depois de transferir, é preciso gerar e assinar um novo. O
+  termo antigo continua anexado ao ativo.
+- **Migration:** `c9a0b1c2d3e4f`, só acrescenta a coluna. Voltar apaga as condições registradas; o resto do histórico fica.

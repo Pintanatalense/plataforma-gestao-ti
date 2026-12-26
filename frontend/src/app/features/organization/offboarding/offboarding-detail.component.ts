@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, OnInit, inject, viewChildren } from '@ang
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
@@ -21,6 +22,7 @@ import {
   UserRef,
   pendingLabels
 } from '../../../core/services/offboarding.service';
+import { ReturnAssetsDialogComponent } from '../../../shared/components/asset-batch/return-assets-dialog.component';
 import { LoadStateComponent } from '../../../shared/components/load-state/load-state.component';
 
 const EVENT_LABELS: Record<string, string> = {
@@ -37,13 +39,14 @@ const EVENT_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-offboarding-detail',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatSnackBarModule, LoadStateComponent],
+  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatDialogModule, MatIconModule, MatSnackBarModule, LoadStateComponent],
   styleUrls: ['./offboarding.scss'],
   templateUrl: './offboarding-detail.component.html'
 })
 export class OffboardingDetailComponent implements OnInit {
   private service = inject(OffboardingService);
   private auth = inject(AuthService);
+  private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   private cdr = inject(ChangeDetectorRef);
   private id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
@@ -134,6 +137,24 @@ export class OffboardingDetailComponent implements OnInit {
       return;
     }
     this.setTask(task, { status, note });
+  }
+
+  get returnable() {
+    return this.process?.assets_pending.filter((a) => a.status === 'IN_USE') ?? [];
+  }
+
+  registerReturn(): void {
+    const employee = this.process?.employee;
+    if (!employee) return;
+    this.dialog
+      .open(ReturnAssetsDialogComponent, {
+        width: '640px', maxWidth: '95vw',
+        data: { employeeId: employee.id, employeeName: employee.name, assets: this.returnable }
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) this.refresh();
+      });
   }
 
   addTask(): void {

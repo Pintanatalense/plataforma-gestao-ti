@@ -95,6 +95,9 @@
               <p>Equipamento em <strong>uso ativo</strong> com o colaborador <strong>{{ getEmployeeName(asset.employee_id) }}</strong>. Ao retornar à empresa, registre a devolução para encaminhar à conferência técnica.</p>
             </div>
             <div class="lifecycle-actions">
+              <button mat-stroked-button color="primary" class="op-btn" (click)="openModal('transfer')" data-testid="transfer" *ngIf="asset.employee_id">
+                <mat-icon>swap_horiz</mat-icon> Transferir para Outra Pessoa
+              </button>
               <button mat-stroked-button color="warn" class="op-btn" (click)="openModal('return')">
                 <mat-icon>keyboard_return</mat-icon> Registrar Devolução Física
               </button>
@@ -409,9 +412,17 @@
                 </div>
                 <div class="change-row" *ngIf="mov.from_employee_id || mov.to_employee_id">
                   <span class="change-label">Responsável:</span>
-                  <span class="change-val from">{{ getEmployeeName(mov.from_employee_id) }}</span>
+                  <span class="change-val from">{{ mov.from_employee_name || getEmployeeName(mov.from_employee_id) }}</span>
                   <mat-icon>arrow_right_alt</mat-icon>
-                  <span class="change-val to">{{ getEmployeeName(mov.to_employee_id) }}</span>
+                  <span class="change-val to">{{ mov.to_employee_name || getEmployeeName(mov.to_employee_id) }}</span>
+                </div>
+                <div class="change-row" *ngIf="mov.condition">
+                  <span class="change-label">Condição:</span>
+                  <span class="change-val">{{ conditionLabels[mov.condition] || mov.condition }}</span>
+                </div>
+                <div class="change-row" *ngIf="mov.author_name">
+                  <span class="change-label">Registrado por:</span>
+                  <span class="change-val">{{ mov.author_name }}</span>
                 </div>
                 <div class="change-row" *ngIf="mov.notes">
                   <span class="change-label">Notas:</span>
@@ -503,11 +514,13 @@
       <div class="modal-header">
         <mat-icon color="primary" *ngIf="activeModal === 'reserve'">bookmark_add</mat-icon>
         <mat-icon color="primary" *ngIf="activeModal === 'deliver'">handshake</mat-icon>
+        <mat-icon color="primary" *ngIf="activeModal === 'transfer'">swap_horiz</mat-icon>
         <mat-icon color="warn" *ngIf="activeModal === 'return'">keyboard_return</mat-icon>
         <mat-icon color="warn" *ngIf="activeModal === 'inspect'">build</mat-icon>
         
         <h3 *ngIf="activeModal === 'reserve'">Reservar Ativo #{{ asset.tag }}</h3>
         <h3 *ngIf="activeModal === 'deliver'">Efetivar Entrega de Ativo #{{ asset.tag }}</h3>
+        <h3 *ngIf="activeModal === 'transfer'">Transferir Ativo #{{ asset.tag }}</h3>
         <h3 *ngIf="activeModal === 'return'">Registrar Devolução de Ativo #{{ asset.tag }}</h3>
         <h3 *ngIf="activeModal === 'inspect'">Encaminhar para Manutenção</h3>
       </div>
@@ -516,12 +529,23 @@
       <div class="modal-body">
         
         <!-- Reserve / Deliver: Employee Selection -->
-        <mat-form-field appearance="outline" class="w-100" *ngIf="activeModal === 'reserve' || activeModal === 'deliver'">
+        <mat-form-field appearance="outline" class="w-100" *ngIf="activeModal === 'reserve' || activeModal === 'deliver' || activeModal === 'transfer'">
           <mat-label>Colaborador Destinatário *</mat-label>
           <mat-select formControlName="employee_id">
-            <mat-option *ngFor="let emp of employees" [value]="emp.id">
+            <mat-option *ngFor="let emp of recipients" [value]="emp.id">
               {{ emp.name }} ({{ emp.registration }})
             </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <p class="modal-info-text" *ngIf="activeModal === 'transfer'">
+          O equipamento passa direto de <strong>{{ getEmployeeName(asset.employee_id) }}</strong> para quem você escolher, sem voltar ao estoque nem passar por inspeção. Se ele precisa ser conferido, registre a devolução.
+        </p>
+
+        <mat-form-field appearance="outline" class="w-100" *ngIf="activeModal === 'return'">
+          <mat-label>Condição do equipamento</mat-label>
+          <mat-select formControlName="condition">
+            <mat-option *ngFor="let c of conditions" [value]="c[0]">{{ c[1] }}</mat-option>
           </mat-select>
         </mat-form-field>
 
@@ -552,6 +576,10 @@
 
         <button *ngIf="activeModal === 'deliver'" mat-flat-button color="primary" (click)="confirmDeliver()">
           <mat-icon>check</mat-icon> Confirmar Entrega
+        </button>
+
+        <button *ngIf="activeModal === 'transfer'" mat-flat-button color="primary" (click)="confirmTransfer()">
+          <mat-icon>check</mat-icon> Confirmar Transferência
         </button>
 
         <button *ngIf="activeModal === 'return'" mat-flat-button color="warn" (click)="confirmReturn()">

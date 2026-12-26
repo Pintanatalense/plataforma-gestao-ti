@@ -58,6 +58,8 @@ class CustodyOut(BaseModel):
     returned_ticket_id: uuid.UUID | None = None
     # RETURN, TRANSFER, DECOMMISSION... como o período terminou
     ended_by: str | None = None
+    # Só em devoluções: GOOD, DAMAGED, INCOMPLETE
+    condition: str | None = None
 
 
 class EmployeeAssets(BaseModel):
@@ -81,6 +83,7 @@ class EmployeeMovementOut(BaseModel):
     status_to: str | None = None
     ticket_id: uuid.UUID | None = None
     notes: str | None = None
+    condition: str | None = None
     author: str | None = None
 
 

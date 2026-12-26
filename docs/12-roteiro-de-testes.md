@@ -197,6 +197,14 @@ Valida o chamado principal com etapas (subchamados) para vários setores e, prin
 6. Conclua as tarefas e o processo. **Esperado:** fica só para leitura, com o histórico de quem fez o quê.
 7. Entre com um usuário que edita colaboradores, mas não tem *Conduzir desligamentos*. **Esperado:** sem menu *Desligamentos* e sem botão na ficha.
 
+## Etapa 10f — Entrega, transferência e devolução
+
+1. Na ficha de A, **Entregar equipamentos**: marque dois ativos em estoque. **Esperado:** os dois aparecem em *Com o colaborador*.
+2. Na tela de um deles, **Transferir para Outra Pessoa** e escolha B. **Esperado:** A não aparece na lista de destinatários; o ativo passa para B; na ficha de A ele consta em *Já devolvidos* como *Transferência*.
+3. Na ficha de A, **Registrar devolução** do outro, com condição *Com dano*. **Esperado:** só grava com a descrição; o ativo fica *Aguardando inspeção* e a condição aparece no histórico.
+4. Reserve um ativo para A e tente entregá-lo a B. **Esperado:** recusado, pedindo para cancelar a reserva.
+5. Abra em duas abas a devolução dos mesmos ativos de uma pessoa, conclua numa e tente na outra. **Esperado:** a segunda é recusada, diz o patrimônio e nada é gravado.
+
 ## Etapa 11 — Atualização de uma instalação antiga (só se houver uma)
 
 Se existir instalação anterior com dados reais:

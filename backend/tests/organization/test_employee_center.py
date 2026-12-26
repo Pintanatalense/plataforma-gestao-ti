@@ -5,6 +5,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.movements.models import AssetMovement
 from app.audit.models import AuditLog
 from app.identity.models import UserAccount
 from app.service_desk.models import Ticket
@@ -211,7 +212,7 @@ async def test_unknown_employee_is_404(client, env, part):
 
 async def test_current_reserved_and_returned_assets(client, db_session, env):
     h, emp = env["h"], {"employee_id": str(env["employee"].id)}
-    other = {"employee_id": str((await make_employee(db_session, env["org"])).id)}
+    other = await make_employee(db_session, env["org"])
     category = await make_asset_category(db_session)
     kept, back, twice, reserved, cancelled, moved = [
         await make_asset(db_session, env["org"], category) for _ in range(6)
@@ -234,7 +235,13 @@ async def test_current_reserved_and_returned_assets(client, db_session, env):
     await do(cancelled, "reserve", emp)
     await do(cancelled, "cancel-reservation")
     await do(moved, "reserve", emp)
-    await do(moved, "deliver", other)  # reservado para um, entregue a outro: nunca esteve com o primeiro
+    # Histórico antigo: reservado para um e entregue a outro (hoje a entrega é recusada). Nunca esteve com o primeiro.
+    db_session.add(AssetMovement(
+        asset_id=moved.id, movement_type="ASSIGNMENT", from_employee_id=env["employee"].id, to_employee_id=other.id,
+        status_from="RESERVED", status_to="IN_USE", author_id=env["admin"].id,
+    ))
+    moved.employee_id, moved.status = other.id, "IN_USE"
+    await db_session.commit()
 
     body = (await client.get(f"{env['url']}/assets", headers=h)).json()
     assert {a["tag"] for a in body["current"]} == {kept.tag, twice.tag}

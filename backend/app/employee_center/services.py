@@ -77,7 +77,7 @@ class EmployeeCenterService:
             category=asset.category.name if asset.category else None, status=asset.status,
             received_at=start.created_at if start else None, received_ticket_id=start.ticket_id if start else None,
             returned_at=end.created_at if end else None, returned_ticket_id=end.ticket_id if end else None,
-            ended_by=end.movement_type if end else None,
+            ended_by=end.movement_type if end else None, condition=end.condition if end else None,
         )
 
     async def list_movements(
@@ -96,6 +96,7 @@ class EmployeeCenterService:
             from_employee=m.from_employee.name if m.from_employee else None,
             to_employee=m.to_employee.name if m.to_employee else None,
             status_from=m.status_from, status_to=m.status_to, ticket_id=m.ticket_id, notes=m.notes,
+            condition=m.condition,
             author=(author.employee.name if author.employee else author.email) if author else None,
         )
 
