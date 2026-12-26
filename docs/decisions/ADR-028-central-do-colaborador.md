@@ -55,7 +55,8 @@ conta ficou aberta (caso anterior a esta decisão), a repetição encerra a cont
 As exigências sobre perfis e críticas valem para **toda** reativação de conta, pois o banco não distingue a conta encerrada
 por desligamento da suspensa por outro motivo. Também não se cria conta para colaborador desligado.
 
-**Afastamento:** não altera acessos. **Equipamentos:** desligado não recebe nem reserva; o que já está com a pessoa continua
+**Afastamento:** não altera acessos. **Equipamentos:** desligado não recebe nem reserva (nem o que estava reservado antes
+para a própria pessoa); o que já está com a pessoa continua
 registrado até a devolução. **Acessos externos** não são tocados.
 
 ### Cadastros anteriores

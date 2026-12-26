@@ -128,7 +128,9 @@ class AssetMovementService:
             raise ValidationException(f"Tipo de movimentação inválido: {movement_type_str}")
 
         # Quem já está com o ativo pode mantê-lo (manutenção, transferência de unidade); novo destinatário, não.
-        if to_employee_id is not None and to_employee_id != from_employee_id:
+        # Reserva não é posse: entregar o que estava reservado para a própria pessoa também conta como receber.
+        receives = to_employee_id != from_employee_id or status_from == AssetStatus.RESERVED.value
+        if to_employee_id is not None and receives:
             await ensure_can_receive_assets(self.asset_repo.session, to_employee_id)
 
         # Cria registro de movimentação com auditoria e vínculo de ticket

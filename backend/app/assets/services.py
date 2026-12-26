@@ -123,7 +123,9 @@ class AssetService:
         if new_status in (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value) and target_employee is not None:
             raise ValidationException(f"Ativo com status {new_status} não pode possuir colaborador atribuído.")
 
-        if target_employee is not None and target_employee != from_employee_id:
+        # Reserva não é posse: sair de RESERVED para a mesma pessoa também é receber o equipamento.
+        leaves_reservation = status_from == AssetStatus.RESERVED.value and new_status != status_from
+        if target_employee is not None and (target_employee != from_employee_id or leaves_reservation):
             await ensure_can_receive_assets(self.repo.session, target_employee)
 
         for key, value in update_data.items():

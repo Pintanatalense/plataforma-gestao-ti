@@ -411,3 +411,19 @@ async def test_audit_carries_no_personal_data(client, env):
         rows = (await s.execute(select(AuditLog.data).where(AuditLog.event_type.like("employee.%")))).scalars().all()
         assert (await s.execute(select(func.count()).select_from(AuditLog))).scalar_one() >= 2
     assert rows and not any(re.search(env["employee"].name, str(r)) for r in rows)
+
+
+async def test_asset_reserved_before_the_offboarding_cannot_be_delivered_after_it(client, db_session, env):
+    """Reserva não é posse: o destinatário não muda na entrega, mas a pessoa já foi desligada."""
+    category = await make_asset_category(db_session)
+    reserved = await make_asset(db_session, env["org"], category, status="RESERVED", employee=env["employee"])
+    assert (await _send(client, env["employee"].id, env["h"])).status_code == 204
+
+    url = f"/api/v1/movements/{reserved.id}"
+    delivery = await client.post(f"{url}/deliver", json={"employee_id": str(env["employee"].id)}, headers=env["h"])
+    assert delivery.status_code == 400
+    asset = (await client.get(f"/api/v1/assets/{reserved.id}", headers=env["h"])).json()
+    body = {k: asset[k] for k in ("tag", "name", "category_id", "unit_id", "employee_id")} | {"status": "IN_USE"}
+    assert (await client.put(f"/api/v1/assets/{reserved.id}", json=body, headers=env["h"])).status_code == 400
+    # a reserva pode ser desfeita normalmente
+    assert (await client.post(f"{url}/cancel-reservation", headers=env["h"])).status_code == 200
