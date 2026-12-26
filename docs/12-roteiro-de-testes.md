@@ -194,7 +194,7 @@ Valida o chamado principal com etapas (subchamados) para vários setores e, prin
 3. Marque uma tarefa como *Não se aplica* sem observação. **Esperado:** recusado. Com observação, aceito.
 4. Clique em **Desligar e encerrar acesso agora**. **Esperado:** a sessão da pessoa cai; as duas primeiras conferências ficam verdes.
 5. Registre a devolução na tela do ativo e volte. **Esperado:** o equipamento passa para *Devolvidos durante o processo*.
-6. Conclua as tarefas e o processo. **Esperado:** fica só para leitura, com o histórico de quem fez o quê.
+6. Conclua as tarefas e o processo. **Esperado:** fica só para leitura, com o histórico de quem fez o quê; a ficha da pessoa mostra **Ver desligamento concluído** no lugar de *Iniciar desligamento*.
 7. Entre com um usuário que edita colaboradores, mas não tem *Conduzir desligamentos*. **Esperado:** sem menu *Desligamentos* e sem botão na ficha.
 
 ## Etapa 10f — Entrega, transferência e devolução
