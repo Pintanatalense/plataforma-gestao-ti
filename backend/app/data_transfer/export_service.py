@@ -131,13 +131,14 @@ class DataExportService:
         result = await self.session.execute(stmt)
         employees = result.scalars().all()
 
-        headers = ["ID", "Nome", "Matrícula", "Cargo", "Status", "Unidade", "Setor"]
+        headers = ["ID", "Nome", "Matrícula", "Cargo", "Status", "Unidade", "Setor", "E-mail Corporativo"]
         rows = []
         for e in employees:
             unit_name = e.unit.name if e.unit else ""
             sec_name = e.sector.name if e.sector else ""
             rows.append([
-                str(e.id), e.name, e.registration_number, e.position or "", e.status, unit_name, sec_name
+                str(e.id), e.name, e.registration_number, e.position or "", e.status, unit_name, sec_name,
+                e.corporate_email or "",
             ])
         return headers, rows
 

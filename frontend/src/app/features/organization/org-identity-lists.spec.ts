@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { UnitList } from './unit-list/unit-list.component';
 import { SectorList } from './sector-list/sector-list.component';
@@ -35,7 +36,7 @@ describe.each(SCREENS)('Organização/Identidade — $name: falha de API não pa
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [cmp],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()]
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(), provideRouter([])]
     }).compileComponents();
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(cmp);
@@ -78,7 +79,7 @@ describe('Usuários — reativar conta (ADR-028)', () => {
   it('só aparece em conta inativa e envia is_active com os perfis confirmados', async () => {
     await TestBed.configureTestingModule({
       imports: [UserList],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()]
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(), provideRouter([])]
     }).compileComponents();
     const backend = TestBed.inject(HttpTestingController);
     const fixture: ComponentFixture<any> = TestBed.createComponent(UserList);

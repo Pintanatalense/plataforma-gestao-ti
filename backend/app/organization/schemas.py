@@ -2,12 +2,12 @@
 MOD-02 — Organização (Schemas)
 """
 
-from datetime import datetime
+from datetime import date, datetime
 import re
 import uuid
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, computed_field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, computed_field, field_validator
 
 
 # ==============================================================================
@@ -128,7 +128,42 @@ def _normalize_status(value: object) -> object:
 EmployeeStatus = Annotated[Literal["ATIVO", "AFASTADO", "DESLIGADO"], BeforeValidator(_normalize_status)]
 
 
-class EmployeeBase(BaseModel):
+EmploymentType = Literal["EFETIVO", "ESTAGIO", "APRENDIZ", "TEMPORARIO", "TERCEIRO"]
+
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _blank_to_none(value: object) -> object:
+    """Campo limpo na tela chega como texto vazio: grava como não informado."""
+    if isinstance(value, str):
+        value = value.strip()
+        return value or None
+    return value
+
+
+def _normalize_email(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not _EMAIL.fullmatch(value):
+        raise ValueError("E-mail corporativo inválido")
+    return value.lower()
+
+
+OptionalText = BeforeValidator(_blank_to_none)
+
+
+class EmployeeExtraFields(BaseModel):
+    """Cadastro ampliado (ADR-028, Entrega 2). Nulo ou vazio limpa o campo; ausente não altera."""
+
+    corporate_email: Annotated[Optional[str], OptionalText, AfterValidator(_normalize_email)] = Field(None, max_length=255)
+    extension: Annotated[Optional[str], OptionalText] = Field(None, max_length=20)
+    work_location: Annotated[Optional[str], OptionalText] = Field(None, max_length=120)
+    employment_type: Annotated[Optional[EmploymentType], OptionalText] = None
+    admission_date: Annotated[Optional[date], OptionalText] = None
+    expected_end_date: Annotated[Optional[date], OptionalText] = None
+
+
+class EmployeeBase(EmployeeExtraFields):
     sector_id: uuid.UUID
     unit_id: Optional[uuid.UUID] = None
     manager_id: Optional[uuid.UUID] = None
@@ -146,7 +181,7 @@ class EmployeeCreate(EmployeeBase):
     pass
 
 
-class EmployeeUpdate(BaseModel):
+class EmployeeUpdate(EmployeeExtraFields):
     unit_id: Optional[uuid.UUID] = None
     sector_id: Optional[uuid.UUID] = None
     manager_id: Optional[uuid.UUID] = None
@@ -169,6 +204,12 @@ class EmployeeOut(BaseModel):
     registration_number: str
     position: Optional[str] = None
     phone: Optional[str] = None
+    corporate_email: Optional[str] = None
+    extension: Optional[str] = None
+    work_location: Optional[str] = None
+    employment_type: Optional[str] = None
+    admission_date: Optional[date] = None
+    expected_end_date: Optional[date] = None
     status: str
     is_active: bool
     created_at: datetime

@@ -4,7 +4,7 @@ MOD-02 — Organização (Router)
 
 import uuid
 
-from fastapi import APIRouter, Depends, status, UploadFile, File
+from fastapi import APIRouter, Depends, Query, Response, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 import os
 import time
@@ -23,6 +23,7 @@ from app.organization.schemas import (
     CompanyUpdate,
     EmployeeCreate,
     EmployeeOut,
+    EmployeeStatus,
     EmployeeUpdate,
     SectorCreate,
     SectorOut,
@@ -31,6 +32,7 @@ from app.organization.schemas import (
     UnitOut,
     UnitUpdate,
 )
+from app.organization.repository import EmployeeFilters
 from app.organization.services import OrganizationService
 
 router = APIRouter(prefix="/organization", tags=["Organization"])
@@ -210,9 +212,28 @@ async def get_my_employee(
 
 
 @router.get("/employees", response_model=list[EmployeeOut], dependencies=[Depends(require_permission("organization.employees.read"))])
-async def list_employees(unit_id: uuid.UUID | None = None, sector_id: uuid.UUID | None = None, include_inactive: bool = True, db: AsyncSession = Depends(get_db)):
-    service = OrganizationService(db)
-    return await service.list_employees(unit_id=unit_id, sector_id=sector_id, include_inactive=include_inactive)
+async def list_employees(
+    response: Response,
+    unit_id: uuid.UUID | None = None,
+    sector_id: uuid.UUID | None = None,
+    manager_id: uuid.UUID | None = None,
+    status: EmployeeStatus | None = Query(None, description="Situação: ATIVO, AFASTADO ou DESLIGADO"),
+    include_inactive: bool = True,
+    q: str | None = Query(None, max_length=100, description="Nome, matrícula, cargo, e-mail corporativo ou ramal; "
+                          "patrimônio e série para quem vê ativos; login para quem vê usuários"),
+    limit: int | None = Query(None, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    access: AccessContext = Depends(get_access_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lista colaboradores. Sem `limit`, devolve todos (como antes); o total vem em `X-Total-Count`."""
+    rows, total = await OrganizationService(db).list_employees(EmployeeFilters(
+        unit_id=unit_id, sector_id=sector_id, manager_id=manager_id, status=status, include_inactive=include_inactive,
+        q=q, search_assets=access.has("assets.read"), search_login=access.has("identity.users.read"),
+        limit=limit, offset=offset,
+    ))
+    response.headers["X-Total-Count"] = str(total)
+    return rows
 
 
 @router.post("/employees", response_model=EmployeeOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("organization.employees.create"))])

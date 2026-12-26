@@ -1,0 +1,201 @@
+<div class="page-container">
+  <a mat-button routerLink="/organization/employees" class="back"><mat-icon>arrow_back</mat-icon> Colaboradores</a>
+
+  <app-load-state [loading]="isLoading" [error]="loadError" (retry)="load()"></app-load-state>
+
+  @if (record; as r) {
+    <header class="record-header">
+      <div>
+        <h1>{{ r.employee.name }}</h1>
+        <p class="subtitle">
+          {{ r.employee.job_title || 'Cargo não informado' }} · matrícula {{ r.employee.registration }} ·
+          {{ r.employee.sector?.name }} ({{ r.employee.unit?.name }})
+        </p>
+      </div>
+      <span class="badge" [class.ok]="status === 'ATIVO'" [class.warn]="status === 'AFASTADO'" data-testid="status">
+        {{ statusLabel }}
+      </span>
+      <span class="spacer"></span>
+      @if (can('organization.employees.update')) {
+        <button mat-stroked-button (click)="edit()" data-testid="edit"><mat-icon>edit</mat-icon> Editar cadastro</button>
+      }
+    </header>
+
+    @if (pendingReturn) {
+      <p class="alert" role="status" data-testid="pending-return">
+        <mat-icon>assignment_return</mat-icon>
+        Colaborador desligado com {{ pendingReturn }} equipamento(s) ainda por devolver.
+      </p>
+    }
+
+    <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false">
+      <mat-tab label="Cadastro">
+        <div class="cards">
+          <section class="card">
+            <h2>Trabalho</h2>
+            <dl>
+              <dt>Unidade</dt><dd>{{ r.employee.unit?.name }}</dd>
+              <dt>Setor</dt><dd>{{ r.employee.sector?.name }}</dd>
+              <dt>Gestor</dt>
+              <dd>
+                @if (r.manager) {
+                  <a [routerLink]="['/organization/employees', r.manager.id]">{{ r.manager.name }}</a>
+                } @else { — }
+              </dd>
+              @if (r.subordinates_count) {
+                <dt>Equipe</dt><dd>{{ r.subordinates_count }} pessoa(s)</dd>
+              }
+              <dt>Local</dt><dd>{{ r.employee.work_location || '—' }}</dd>
+            </dl>
+          </section>
+          <section class="card">
+            <h2>Contato</h2>
+            <dl>
+              <dt>E-mail corporativo</dt><dd>{{ r.employee.corporate_email || '—' }}</dd>
+              <dt>Telefone</dt><dd>{{ r.employee.phone || '—' }}</dd>
+              <dt>Ramal</dt><dd>{{ r.employee.extension || '—' }}</dd>
+            </dl>
+          </section>
+          <section class="card">
+            <h2>Vínculo</h2>
+            <dl>
+              <dt>Tipo</dt><dd>{{ employmentType || '—' }}</dd>
+              <dt>Admissão</dt><dd>{{ (r.employee.admission_date | date: 'dd/MM/yyyy') || '—' }}</dd>
+              <dt>Fim previsto</dt><dd>{{ (r.employee.expected_end_date | date: 'dd/MM/yyyy') || '—' }}</dd>
+              @if (r.employee.deactivated_at) {
+                <dt>Desligado em</dt><dd>{{ r.employee.deactivated_at | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              }
+            </dl>
+          </section>
+          @if (r.sections.account) {
+            <section class="card" data-testid="account">
+              <h2>Conta de acesso</h2>
+              @if (r.account) {
+                <dl>
+                  <dt>Login</dt><dd>{{ r.account.email }}</dd>
+                  <dt>Situação</dt><dd>{{ r.account.is_active ? 'Ativa' : 'Encerrada' }}</dd>
+                </dl>
+              } @else {
+                <p class="muted">Sem conta no sistema.</p>
+              }
+            </section>
+          }
+        </div>
+      </mat-tab>
+
+      @if (r.sections.assets) {
+        <mat-tab label="Equipamentos ({{ r.assets_in_custody }})">
+          <app-load-state [loading]="!assets && !assetsError" [error]="assetsError" (retry)="loadAssets()">
+            @if (assets; as a) {
+              <h2 class="section-title">Com o colaborador</h2>
+              @if (a.current.length) {
+                <ng-container *ngTemplateOutlet="custody; context: { $implicit: a.current, mode: 'current' }"></ng-container>
+              } @else {
+                <p class="muted">Nenhum equipamento sob responsabilidade.</p>
+              }
+              @if (a.reserved.length) {
+                <h2 class="section-title">Reservados (ainda com a TI)</h2>
+                <ng-container *ngTemplateOutlet="custody; context: { $implicit: a.reserved, mode: 'reserved' }"></ng-container>
+              }
+              <h2 class="section-title">Já devolvidos</h2>
+              @if (a.returned.length) {
+                <ng-container *ngTemplateOutlet="custody; context: { $implicit: a.returned, mode: 'returned' }"></ng-container>
+              } @else {
+                <p class="muted">Nenhuma devolução registrada.</p>
+              }
+            }
+          </app-load-state>
+        </mat-tab>
+      }
+
+      <mat-tab label="Chamados">
+        <app-load-state [loading]="tickets.loading" [error]="tickets.error" [empty]="!tickets.items.length"
+                        emptyText="Nenhum chamado que você possa ver." (retry)="loadTickets()">
+          <div class="table-container">
+            <table class="plain" data-testid="tickets">
+              <thead><tr><th>Chamado</th><th>Categoria</th><th>Situação</th><th>Aberto em</th><th>Relação</th></tr></thead>
+              <tbody>
+                @for (t of tickets.items; track t.id) {
+                  <tr>
+                    <td><a [routerLink]="['/service-desk', t.id]">{{ t.title }}</a></td>
+                    <td>{{ t.category || '—' }}</td>
+                    <td>{{ ticketStatus[t.status] || t.status }}</td>
+                    <td>{{ t.created_at | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ t.relation === 'requester' ? 'Solicitante' : 'Equipamento' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (tickets.items.length < tickets.total) {
+            <button mat-button (click)="loadTickets(true)">Mostrar mais ({{ tickets.total - tickets.items.length }})</button>
+          }
+        </app-load-state>
+      </mat-tab>
+
+      @if (r.sections.assets) {
+        <mat-tab label="Movimentações">
+          <app-load-state [loading]="movements.loading" [error]="movements.error" [empty]="!movements.items.length"
+                          emptyText="Nenhuma movimentação registrada." (retry)="loadMovements()">
+            <div class="table-container">
+              <table class="plain" data-testid="movements">
+                <thead><tr><th>Data</th><th>Movimentação</th><th>Equipamento</th><th>De → para</th><th>Registrado por</th><th>Observação</th></tr></thead>
+                <tbody>
+                  @for (m of movements.items; track m.id) {
+                    <tr>
+                      <td class="nowrap">{{ m.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+                      <td>
+                        <span class="dot" [class.in]="m.direction === 'received'" [class.out]="m.direction === 'released'"></span>
+                        {{ movementLabels[m.movement_type] || m.movement_type }}
+                      </td>
+                      <td><a [routerLink]="['/assets', m.asset_id]">{{ m.asset_tag }}</a> · {{ m.asset_name }}</td>
+                      <td>{{ m.from_employee || 'TI' }} → {{ m.to_employee || 'TI' }}</td>
+                      <td>{{ m.author || '—' }}</td>
+                      <td>
+                        {{ m.notes || '—' }}
+                        @if (m.ticket_id) { <a [routerLink]="['/service-desk', m.ticket_id]">chamado</a> }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (movements.items.length < movements.total) {
+              <button mat-button (click)="loadMovements(true)">Mostrar mais ({{ movements.total - movements.items.length }})</button>
+            }
+          </app-load-state>
+        </mat-tab>
+      }
+    </mat-tab-group>
+  }
+</div>
+
+<ng-template #custody let-items let-mode="mode">
+  <div class="table-container">
+    <table class="plain" [attr.data-testid]="'assets-' + mode">
+      <thead>
+        <tr>
+          <th>Patrimônio</th><th>Equipamento</th><th>Série</th>
+          @if (mode === 'returned') { <th>Período</th><th>Como terminou</th> }
+          @else { <th>Situação</th> @if (mode === 'current') { <th>Desde</th> } }
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of items; track $index) {
+          <tr>
+            <td><a [routerLink]="['/assets', item.asset_id]">{{ item.tag }}</a></td>
+            <td>{{ item.name }} @if (item.category) { <span class="muted">({{ item.category }})</span> }</td>
+            <td>{{ item.serial_number || '—' }}</td>
+            @if (mode === 'returned') {
+              <td>{{ (item.received_at | date: 'dd/MM/yyyy') || 'sem registro' }} a {{ item.returned_at | date: 'dd/MM/yyyy' }}</td>
+              <td>{{ movementLabels[item.ended_by] || item.ended_by }}</td>
+            } @else {
+              <td>{{ assetStatus[item.status] || item.status }}</td>
+              @if (mode === 'current') { <td>{{ (item.received_at | date: 'dd/MM/yyyy') || 'sem registro' }}</td> }
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>

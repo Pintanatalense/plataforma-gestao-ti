@@ -64,6 +64,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/organization/employee-list/employee-list.component').then(m => m.EmployeeList)
       },
       {
+        path: 'organization/employees/:id',
+        canActivate: [permissionGuard('organization.employees.read')],
+        loadComponent: () => import('./features/organization/employee-detail/employee-detail.component').then(m => m.EmployeeDetailComponent)
+      },
+      {
         path: 'identity/users',
         canActivate: [permissionGuard('identity.users.read')],
         loadComponent: () => import('./features/identity/user-list/user-list.component').then(m => m.UserList)

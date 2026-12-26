@@ -104,6 +104,7 @@ Prefixo global `API_V1_PREFIX=/api/v1` (`config.py:28`). Permissão: `P:x` = `re
 | Módulo | Responsabilidade | Arquivos principais | Tabelas |
 |---|---|---|---|
 | `core` | settings, engine, JWT/bcrypt, exceções, event bus, mixins, modo demo | `config.py`, `database.py`, `core/{security,dependencies,events,exceptions,soft_delete,timestamps,settings_model,demo_service,demo_router}.py` | `system_settings` |
+| `employee_center` | ficha do colaborador, só leitura (ADR-028) | `employee_center/{router,services,repository,custody}.py` | nenhuma própria |
 | `organization` | empresa, unidades, setores, colaboradores, logo | `organization/{models,router,services,repository}.py` | `companies`, `units`, `sectors`, `employees` |
 | `identity` | setup inicial, login, usuários, perfis, permissões | `identity/{models,router,services,repository}.py` | `user_accounts`, `roles`, `permissions`, `user_roles`, `role_permissions` |
 | `service_desk` | chamados, categorias com form dinâmico, interações, materiais, ciclo de ativos por chamado, histórico, relatório | `service_desk/{models,router,services,repository}.py` | `sd_ticket`, `sd_ticket_category`, `sd_ticket_interaction`, `sd_ticket_materials`, `sd_ticket_assets` |

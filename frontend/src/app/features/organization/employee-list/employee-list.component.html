@@ -2,73 +2,130 @@
   <div class="page-header">
     <div class="title-area">
       <h1>Colaboradores</h1>
-      <p class="subtitle">Gerencie os colaboradores da organização e seus canais de contato</p>
+      <p class="subtitle">Busque uma pessoa e abra a ficha com dados, equipamentos e chamados</p>
     </div>
-    <button mat-flat-button color="primary" class="add-btn" (click)="openDialog()">
-      <mat-icon>add</mat-icon> Novo Colaborador
-    </button>
+    @if (can('organization.employees.create')) {
+      <button mat-flat-button color="primary" class="add-btn" (click)="openDialog()">
+        <mat-icon>add</mat-icon> Novo Colaborador
+      </button>
+    }
+  </div>
+
+  <div class="filters" role="search">
+    <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+      <mat-label>Buscar</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput [(ngModel)]="filters.q" (ngModelChange)="onSearch()" maxlength="100"
+             [placeholder]="searchPlaceholder" data-testid="employee-search" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Situação</mat-label>
+      <mat-select [(ngModel)]="filters.status" (ngModelChange)="applyFilters()" data-testid="filter-status">
+        <mat-option value="">Todas</mat-option>
+        @for (status of statuses; track status[0]) {
+          <mat-option [value]="status[0]">{{ status[1] }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (units.length) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Unidade</mat-label>
+        <mat-select [(ngModel)]="filters.unit_id" (ngModelChange)="onUnitChange()">
+          <mat-option value="">Todas</mat-option>
+          @for (unit of units; track unit.id) {
+            <mat-option [value]="unit.id">{{ unit.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (sectors.length) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Setor</mat-label>
+        <mat-select [(ngModel)]="filters.sector_id" (ngModelChange)="applyFilters()">
+          <mat-option value="">Todos</mat-option>
+          @for (sector of visibleSectors; track sector.id) {
+            <mat-option [value]="sector.id">{{ sector.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
   </div>
 
   <app-load-state [loading]="isLoading" [error]="loadError" [empty]="dataSource.length === 0"
-                  emptyText="Nenhum colaborador cadastrado." (retry)="loadData()"></app-load-state>
+                  [emptyText]="hasFilters ? 'Nenhum colaborador encontrado com esses filtros.' : 'Nenhum colaborador cadastrado.'"
+                  (retry)="loadData()"></app-load-state>
 
-  <div class="table-container" *ngIf="!isLoading && !loadError && dataSource.length > 0">
-    <table mat-table [dataSource]="dataSource" class="modern-table">
-      
-      <ng-container matColumnDef="sector">
-        <th mat-header-cell *matHeaderCellDef> Setor </th>
-        <td mat-cell *matCellDef="let element"> {{element.sector?.name}} ({{element.sector?.unit?.name}}) </td>
-      </ng-container>
-
-      <ng-container matColumnDef="registration">
-        <th mat-header-cell *matHeaderCellDef> Matrícula </th>
-        <td mat-cell *matCellDef="let element"> {{element.registration}} </td>
-      </ng-container>
-
-      <ng-container matColumnDef="name">
-        <th mat-header-cell *matHeaderCellDef> Nome </th>
-        <td mat-cell *matCellDef="let element"> {{element.name}} </td>
-      </ng-container>
-
-      <ng-container matColumnDef="phone">
-        <th mat-header-cell *matHeaderCellDef> Telefone / WhatsApp </th>
-        <td mat-cell *matCellDef="let element">
-          <span *ngIf="element.phone" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 500;">
-            <mat-icon style="font-size: 16px; width: 16px; height: 16px; color: #16a34a;">phone</mat-icon>
-            {{ element.phone }}
-          </span>
-          <span *ngIf="!element.phone" style="color: #94a3b8; font-style: italic;">Não informado</span>
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="job_title">
-        <th mat-header-cell *matHeaderCellDef> Cargo </th>
-        <td mat-cell *matCellDef="let element"> {{element.job_title}} </td>
-      </ng-container>
-
-      <ng-container matColumnDef="status">
-        <th mat-header-cell *matHeaderCellDef> Status </th>
-        <td mat-cell *matCellDef="let element">
-          <span class="status-badge" [class.active]="element.is_active">
-            {{element.is_active ? 'Ativo' : 'Inativo'}}
-          </span>
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="actions">
-        <th mat-header-cell *matHeaderCellDef> Ações </th>
-        <td mat-cell *matCellDef="let element">
-          <button mat-icon-button color="primary" (click)="openDialog(element)">
-            <mat-icon>edit</mat-icon>
-          </button>
-          <button mat-icon-button color="warn" (click)="deleteEmployee(element.id)">
-            <mat-icon>delete</mat-icon>
-          </button>
-        </td>
-      </ng-container>
-
-      <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-      <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
-    </table>
-  </div>
+  @if (!isLoading && !loadError && dataSource.length > 0) {
+    <div class="table-container">
+      <table mat-table [dataSource]="dataSource" class="modern-table">
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Nome</th>
+          <td mat-cell *matCellDef="let element">
+            <a class="name-link" [routerLink]="['/organization/employees', element.id]">{{ element.name }}</a>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="registration">
+          <th mat-header-cell *matHeaderCellDef>Matrícula</th>
+          <td mat-cell *matCellDef="let element">{{ element.registration }}</td>
+        </ng-container>
+        <ng-container matColumnDef="job_title">
+          <th mat-header-cell *matHeaderCellDef>Cargo</th>
+          <td mat-cell *matCellDef="let element">{{ element.job_title || '—' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="sector">
+          <th mat-header-cell *matHeaderCellDef>Setor</th>
+          <td mat-cell *matCellDef="let element">{{ element.sector?.name }} ({{ element.sector?.unit?.name }})</td>
+        </ng-container>
+        <ng-container matColumnDef="contact">
+          <th mat-header-cell *matHeaderCellDef>Contato</th>
+          <td mat-cell *matCellDef="let element">
+            <div>{{ element.corporate_email || '—' }}</div>
+            @if (element.phone || element.extension) {
+              <div class="muted">
+                {{ element.phone }}{{ element.phone && element.extension ? ' · ' : '' }}{{ element.extension ? 'ramal ' + element.extension : '' }}
+              </div>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Situação</th>
+          <td mat-cell *matCellDef="let element">
+            <span class="status-badge" [class.active]="status(element) === 'ATIVO'" [class.leave]="status(element) === 'AFASTADO'">
+              {{ statusLabel(element) }}
+            </span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef>Ações</th>
+          <td mat-cell *matCellDef="let element">
+            <a mat-icon-button [routerLink]="['/organization/employees', element.id]" [attr.aria-label]="'Abrir ficha de ' + element.name">
+              <mat-icon>folder_shared</mat-icon>
+            </a>
+            @if (can('organization.employees.update')) {
+              <button mat-icon-button color="primary" (click)="openDialog(element)" [attr.aria-label]="'Editar ' + element.name">
+                <mat-icon>edit</mat-icon>
+              </button>
+              @if (status(element) !== 'DESLIGADO') {
+                <button mat-icon-button color="warn" (click)="deleteEmployee(element.id)" [attr.aria-label]="'Desligar ' + element.name">
+                  <mat-icon>person_off</mat-icon>
+                </button>
+              }
+            }
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+    <nav class="pager" aria-label="Páginas de colaboradores">
+      <span data-testid="page-range">{{ pageIndex * pageSize + 1 }}–{{ pageIndex * pageSize + dataSource.length }} de {{ total }}</span>
+      <button mat-icon-button aria-label="Página anterior" [disabled]="pageIndex === 0" (click)="goTo(pageIndex - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <button mat-icon-button aria-label="Próxima página" data-testid="next-page"
+              [disabled]="(pageIndex + 1) * pageSize >= total" (click)="goTo(pageIndex + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+  }
 </div>

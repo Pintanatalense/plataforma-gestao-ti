@@ -180,6 +180,13 @@ Valida o chamado principal com etapas (subchamados) para vários setores e, prin
 
 > Resultado da validação automatizada em 07/11/2026 (ambiente de desenvolvimento, 4 setores, 8 usuários): 68 de 68 verificações passaram. Foram exercitados os passos 1 a 8.
 
+## Etapa 10d — Ficha do colaborador
+
+1. Em **Organização > Colaboradores**, busque por parte do nome, pela matrícula e pelo patrimônio de um ativo em uso. **Esperado:** a pessoa certa aparece nos três casos.
+2. Abra a ficha, edite o cadastro e preencha o e-mail corporativo. **Esperado:** ele aparece na ficha e o login da pessoa continua o mesmo.
+3. Entregue um ativo à pessoa e registre a devolução. **Esperado:** ele sai de *Com o colaborador* e entra em *Já devolvidos*, com as datas.
+4. Entre com um usuário que só tem *Ver colaboradores*. **Esperado:** a ficha abre sem as abas de equipamentos e movimentações e sem a conta de acesso; os chamados mostram só os que ele poderia abrir.
+
 ## Etapa 11 — Atualização de uma instalação antiga (só se houver uma)
 
 Se existir instalação anterior com dados reais:

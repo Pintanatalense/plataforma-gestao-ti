@@ -41,6 +41,38 @@ export interface Employee {
   phone?: string | null;
   is_active: boolean;
   sector?: Sector;
+  unit_id?: string;
+  unit?: Unit;
+  manager_id?: string | null;
+  /** ATIVO, AFASTADO ou DESLIGADO */
+  status?: string;
+  /** Contato de trabalho; não é o login. */
+  corporate_email?: string | null;
+  extension?: string | null;
+  work_location?: string | null;
+  employment_type?: string | null;
+  admission_date?: string | null;
+  expected_end_date?: string | null;
+  deactivated_at?: string | null;
+}
+
+export const EMPLOYEE_STATUS_LABELS: Record<string, string> = {
+  ATIVO: 'Ativo',
+  AFASTADO: 'Afastado',
+  DESLIGADO: 'Desligado'
+};
+
+export const EMPLOYMENT_TYPE_LABELS: Record<string, string> = {
+  EFETIVO: 'Efetivo',
+  ESTAGIO: 'Estágio',
+  APRENDIZ: 'Aprendiz',
+  TEMPORARIO: 'Temporário',
+  TERCEIRO: 'Terceiro'
+};
+
+/** Cadastros antigos podem estar inativos com a situação ainda em ATIVO: vale o desligamento. */
+export function employeeStatus(employee: Pick<Employee, 'is_active' | 'status'>): string {
+  return !employee.is_active || employee.status === 'DESLIGADO' ? 'DESLIGADO' : (employee.status ?? 'ATIVO');
 }
 
 @Injectable({

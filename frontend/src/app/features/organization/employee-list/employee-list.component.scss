@@ -85,3 +85,42 @@
   }
 }
 
+
+.status-badge.leave {
+  background-color: #fff7ed;
+  color: #b45309;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  .search {
+    flex: 1 1 320px;
+  }
+}
+
+.name-link {
+  color: var(--mat-sys-primary);
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.muted {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: #475569;
+  font-size: 13px;
+}
