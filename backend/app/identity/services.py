@@ -35,6 +35,7 @@ from app.identity.schemas import (
     UserAccountPasswordUpdate,
     UserAccountUpdate,
 )
+from app.organization.models import Employee
 
 ADMIN_ROLE_NAME = "Administrador"
 MAX_FAILED_LOGINS = 5
@@ -318,12 +319,16 @@ class IdentityService:
 
     async def update_user(self, user_id: uuid.UUID, schema: UserAccountUpdate, actor: Actor) -> UserAccount:
         user = await self.get_user(user_id, include_inactive=True)
-        if schema.is_active:
-            await self._ensure_employee_not_offboarded(user.employee_id, unless=user.is_active)
+        # Trava o colaborador e depois a conta (ordem do desligamento). A leitura acima só serve para achar o colaborador:
+        # a decisão usa o estado relido sob as travas, pois um desligamento pode ter terminado nesse intervalo.
+        employee = None
+        if schema.is_active and user.employee_id is not None:
+            employee = await self.repo.lock_employee(user.employee_id)
         user = await self._lock_user(user_id)
         self._ensure_can_manage_user(actor, user)
         reactivating = bool(schema.is_active) and not user.is_active
         if reactivating:
+            self._reject_offboarded(employee)
             self._require_explicit_access(user, schema)
         if schema.is_admin is not None and schema.is_admin != user.is_admin and not actor.is_admin:
             raise ForbiddenException("Apenas administradores podem conceder ou retirar o papel de administrador.")
@@ -390,12 +395,14 @@ class IdentityService:
             raise NotFoundException("Usuário", user_id)
         return user
 
-    async def _ensure_employee_not_offboarded(self, employee_id: uuid.UUID | None, *, unless: bool = False) -> None:
+    async def _ensure_employee_not_offboarded(self, employee_id: uuid.UUID | None) -> None:
         """Trava o colaborador: um desligamento simultâneo espera, ou já é visto aqui."""
-        if employee_id is None:
-            return
-        employee = await self.repo.lock_employee(employee_id)
-        if employee is not None and employee.is_offboarded and not unless:
+        if employee_id is not None:
+            self._reject_offboarded(await self.repo.lock_employee(employee_id))
+
+    @staticmethod
+    def _reject_offboarded(employee: Employee | None) -> None:
+        if employee is not None and employee.is_offboarded:
             raise ConflictException(
                 "O colaborador desta conta está desligado. Reative o cadastro do colaborador antes.",
                 {"rule": "identity.employee_offboarded"},

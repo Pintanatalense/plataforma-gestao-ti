@@ -12,7 +12,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Segurança
 
-- **Desligar um colaborador agora encerra o acesso dele.** Antes, excluir, desativar ou mudar a situação para *Desligado* deixava a conta aberta: login e sessões continuavam valendo. Os três caminhos passam pela mesma regra, que encerra a conta e as sessões na mesma transação e registra na auditoria. Reativar o cadastro não reabre a conta: isso é feito em *Usuários* (botão novo *Reativar conta*), confirmando os perfis; permissões críticas precisam ser concedidas de novo. Colaborador desligado não recebe equipamento. Ver [ADR-028](docs/decisions/ADR-028-central-do-colaborador.md).
+- **Desligar um colaborador agora encerra o acesso dele.** Antes, excluir, desativar ou mudar a situação para *Desligado* deixava a conta aberta: login e sessões continuavam valendo. Os três caminhos passam pela mesma regra, que encerra a conta e as sessões na mesma transação e registra na auditoria. Reativar o cadastro não reabre a conta: isso é feito em *Usuários* (botão novo *Reativar conta*), confirmando os perfis; permissões críticas precisam ser concedidas de novo. Vale também quando as duas operações são simultâneas: a conta não termina aberta com a pessoa desligada. Colaborador desligado não recebe equipamento. Ver [ADR-028](docs/decisions/ADR-028-central-do-colaborador.md).
 
 ### Mudanças de comportamento
 

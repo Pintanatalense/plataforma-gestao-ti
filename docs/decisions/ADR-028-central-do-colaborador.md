@@ -52,7 +52,9 @@ conta ficou aberta (caso anterior a esta decisão), a repetição encerra a cont
 - reativar a conta é feito em *Usuários* (`identity.users.update`), só com o cadastro já reativado (senão, 409);
 - perfis precisam ser informados no pedido, e `is_admin` também se a conta era administradora (senão, 422);
 - permissões críticas são retiradas e precisam ser concedidas de novo;
-- o ato gera `identity.user_reactivated`.
+- o ato gera `identity.user_reactivated`;
+- colaborador e conta são travados nessa ordem e a decisão usa o estado relido sob as travas: um desligamento simultâneo
+  nunca termina com a conta aberta.
 
 As exigências sobre perfis e críticas valem para **toda** reativação de conta, pois o banco não distingue a conta encerrada
 por desligamento da suspensa por outro motivo. Também não se cria conta para colaborador desligado.
@@ -64,12 +66,13 @@ registrado até a devolução. **Acessos externos** não são tocados.
 ### Cadastros anteriores
 
 A atualização **não** encerra contas de quem já constava como desligado: fazer isso em lote poderia bloquear um
-administrador. Esta consulta, só de leitura, lista os casos; para cada um, repita o desligamento ou reative o cadastro:
+administrador. Esta consulta, só de leitura, lista os casos (inclusive a situação gravada em minúsculas, de quando o campo
+era livre); para cada um, repita o desligamento ou reative o cadastro:
 
 ```sql
 SELECT e.id AS colaborador, u.id AS conta, u.is_admin
 FROM employees e JOIN user_accounts u ON u.employee_id = e.id
-WHERE u.is_active AND (e.status = 'DESLIGADO' OR NOT e.is_active OR e.deleted_at IS NOT NULL);
+WHERE u.is_active AND (upper(trim(e.status)) = 'DESLIGADO' OR NOT e.is_active OR e.deleted_at IS NOT NULL);
 ```
 
 ## Decisão (Entrega 2): ficha individual
