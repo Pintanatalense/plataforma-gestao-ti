@@ -4,15 +4,16 @@ import asyncio
 import os
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.audit.models import AuditLog
-from app.core.exceptions import AppException
+from app.core.exceptions import AppException, ConflictException
 from app.database import Base
 from app.identity.models import UserAccount
 from app.identity.schemas import UserAccountCreate, UserAccountUpdate
 from app.identity.services import Actor, IdentityService
+from app.organization.models import Employee
 from app.organization.services import OrganizationService
 from tests.factories import make_employee, make_org, make_user
 
@@ -103,3 +104,81 @@ async def test_account_never_ends_open_for_offboarded_employee(maker, kind):
             UserAccount.employee_id.in_(ids), UserAccount.is_active.is_(True)
         )
         assert (await s.execute(still_open)).scalar_one() == 0
+
+
+async def _account_and_employee(maker, *, is_admin: bool):
+    async with maker() as s:
+        employee = await make_employee(s, await make_org(s))
+        user = await make_user(s, employee=employee, is_admin=is_admin)
+        admin = await make_user(s, is_admin=True)
+    return employee, user, Actor(id=admin.id, is_admin=True, permissions=frozenset())
+
+
+async def _final_state(maker, employee, user) -> tuple[bool, bool, bool]:
+    async with maker() as s:
+        account = await s.get(UserAccount, user.id)
+        person = await s.get(Employee, employee.id)
+        return person.is_offboarded, account.is_active, account.deleted_at is None
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+async def test_offboarding_between_first_read_and_locks_is_seen(maker, is_admin):
+    """A conta estava ativa na primeira leitura; o desligamento termina antes de a atualização obter as travas."""
+    employee, user, actor = await _account_and_employee(maker, is_admin=is_admin)
+
+    async with maker() as s:
+        service = IdentityService(s)
+        lock_employee = service.repo.lock_employee
+        interleaved = []
+
+        async def offboard_then_lock(employee_id):
+            offboard = _run(maker, lambda other: OrganizationService(other).delete_employee(employee.id, actor))
+            interleaved.append(await asyncio.wait_for(offboard, 10))
+            return await lock_employee(employee_id)
+
+        service.repo.lock_employee = offboard_then_lock
+        with pytest.raises(ConflictException) as exc:
+            await service.update_user(
+                user.id, UserAccountUpdate(is_active=True, is_admin=is_admin, role_ids=[]), actor
+            )
+            await s.commit()
+        assert exc.value.details == {"rule": "identity.employee_offboarded"}
+        await s.rollback()
+
+    assert interleaved == ["ok"]
+    assert await _final_state(maker, employee, user) == (True, False, False)
+
+
+async def test_offboarding_waits_for_update_already_holding_locks(maker):
+    """Ordem inversa: a atualização já tem as travas; o desligamento espera por ela e ainda encerra a conta."""
+    employee, user, actor = await _account_and_employee(maker, is_admin=False)
+
+    async with maker() as s:
+        await IdentityService(s).update_user(user.id, UserAccountUpdate(is_active=True, role_ids=[]), actor)
+        offboard = asyncio.create_task(
+            _run(maker, lambda other: OrganizationService(other).delete_employee(employee.id, actor))
+        )
+        waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+        async with asyncio.timeout(10):
+            while True:
+                async with maker() as probe:
+                    if (await probe.execute(waiting)).scalar_one():
+                        break
+                await asyncio.sleep(0.02)
+        assert not offboard.done()
+        await s.commit()
+
+    assert await asyncio.wait_for(offboard, 10) == "ok"
+    assert await _final_state(maker, employee, user) == (True, False, False)
+
+
+async def test_open_account_of_offboarded_employee_can_still_be_edited(maker):
+    """Caso anterior ao ADR-028: repetir is_active=true numa conta que já está aberta não é reativação."""
+    employee, user, actor = await _account_and_employee(maker, is_admin=False)
+    async with maker() as s:
+        person = await s.get(Employee, employee.id)
+        person.status = "DESLIGADO"
+        await s.commit()
+
+    schema = UserAccountUpdate(is_active=True, must_change_password=True)
+    assert await _run(maker, lambda s: IdentityService(s).update_user(user.id, schema, actor)) == "ok"

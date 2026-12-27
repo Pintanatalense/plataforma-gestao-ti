@@ -318,6 +318,21 @@ async def test_admin_flag_does_not_come_back_unconfirmed(client, db_session, env
     assert resp.status_code == 200 and resp.json()["is_admin"] is False
 
 
+@pytest.mark.parametrize("linked", [True, False])
+async def test_suspended_account_follows_the_same_explicit_reactivation(client, db_session, env, linked):
+    """Conta suspensa em Usuários, sem desligamento (com ou sem colaborador): também só volta com perfis informados."""
+    user = env["user"] if linked else await make_user(db_session)
+    url = f"{IDENTITY}/users/{user.id}"
+    old = await _session(client, user)
+    assert (await client.patch(url, json={"is_active": False}, headers=env["h"])).status_code == 200
+    assert (await _login(client, user)).status_code == 401
+    assert (await client.patch(url, json={"is_active": True}, headers=env["h"])).status_code == 422
+    assert (await _row(UserAccount, user.id)).is_active is False
+    assert (await client.patch(url, json={"is_active": True, "role_ids": []}, headers=env["h"])).status_code == 200
+    assert (await _login(client, user)).status_code == 200
+    assert (await client.get(f"{IDENTITY}/me", headers=old)).status_code == 401
+
+
 async def test_no_new_account_for_offboarded_employee(client, db_session, env):
     other = await make_employee(db_session, env["org"])
     await _send(client, other.id, env["h"])
