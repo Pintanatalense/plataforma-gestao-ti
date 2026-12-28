@@ -23,8 +23,12 @@ export interface AssetMovement {
   status_to?: string;
   ticket_id?: string;
   notes?: string;
+  condition?: string | null;
   author_id: string;
   created_at: string;
+  from_employee_name?: string | null;
+  to_employee_name?: string | null;
+  author_name?: string | null;
 }
 
 export interface AssetUnitSimple {
@@ -202,7 +206,21 @@ export class AssetService {
     return this.http.post<AssetMovement>(`${this.movementsUrl}/${assetId}/deliver`, data);
   }
 
-  returnAsset(assetId: string, data: { ticket_id?: string; notes?: string }): Observable<AssetMovement> {
+  transferAsset(assetId: string, data: { employee_id: string; notes?: string }): Observable<AssetMovement> {
+    return this.http.post<AssetMovement>(`${this.movementsUrl}/${assetId}/transfer`, data);
+  }
+
+  /** Entrega vários ativos à mesma pessoa: tudo ou nada. */
+  deliverBatch(data: { employee_id: string; asset_ids: string[]; notes?: string }): Observable<AssetMovement[]> {
+    return this.http.post<AssetMovement[]>(`${this.movementsUrl}/deliveries`, data);
+  }
+
+  /** Devolve vários ativos da mesma pessoa: tudo ou nada. */
+  returnBatch(data: { employee_id: string; items: { asset_id: string; condition: string; notes?: string }[] }): Observable<AssetMovement[]> {
+    return this.http.post<AssetMovement[]>(`${this.movementsUrl}/returns`, data);
+  }
+
+  returnAsset(assetId: string, data: { ticket_id?: string; notes?: string; condition?: string }): Observable<AssetMovement> {
     return this.http.post<AssetMovement>(`${this.movementsUrl}/${assetId}/return`, data);
   }
 

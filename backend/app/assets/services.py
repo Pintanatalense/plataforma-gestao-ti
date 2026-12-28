@@ -11,6 +11,7 @@ from app.core.exceptions import (
 )
 from app.movements.models import AssetMovement, MovementType
 from app.movements.repository import AssetMovementRepository
+from app.movements.services import ensure_reservation_respected
 from app.organization.services import ensure_can_receive_assets
 
 
@@ -97,6 +98,7 @@ class AssetService:
         return await self.get_asset(asset.id)
 
     async def update_asset(self, asset_id: uuid.UUID, schema: AssetUpdate, author_id: uuid.UUID) -> Asset:
+        await self.repo.get_asset_for_update(asset_id)  # mesma trava das movimentações: a reserva não muda no meio
         asset = await self.get_asset(asset_id)
 
         if asset.status == AssetStatus.DECOMMISSIONED.value:
@@ -120,6 +122,7 @@ class AssetService:
             update_data["status"] = new_status
 
         target_employee = update_data.get("employee_id", asset.employee_id)
+        ensure_reservation_respected(status_from, from_employee_id, new_status, target_employee)
         if new_status in (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value) and target_employee is not None:
             raise ValidationException(f"Ativo com status {new_status} não pode possuir colaborador atribuído.")
 

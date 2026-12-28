@@ -31,6 +31,12 @@ class MovementType(enum.StrEnum):
     DECOMMISSION = "DECOMMISSION"
 
 
+class ReturnCondition(enum.StrEnum):
+    GOOD = "GOOD"
+    DAMAGED = "DAMAGED"
+    INCOMPLETE = "INCOMPLETE"
+
+
 class AssetMovement(Base, TimestampMixin):
     __tablename__ = "asset_movements"
 
@@ -55,6 +61,9 @@ class AssetMovement(Base, TimestampMixin):
     ticket_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sd_ticket.id", ondelete="SET NULL"), nullable=True, index=True
     )
+
+    # Só em devoluções: como o equipamento voltou (ReturnCondition). Nulo: não informado.
+    condition: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # Details
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

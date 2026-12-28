@@ -1,0 +1,8 @@
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
+.pick { display: flex; align-items: center; gap: 8px; }
+.line > .pick { flex: 1 1 100%; }
+.line input[type='text'] { flex: 1; min-width: 200px; }
+.search { width: 100%; box-sizing: border-box; margin: 8px 0; }
+input[type='text'], input[type='search'], select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.hint { color: #64748b; font-size: 13px; }
+.error { color: #b91c1c; }

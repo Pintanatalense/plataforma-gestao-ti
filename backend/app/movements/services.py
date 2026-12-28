@@ -1,17 +1,43 @@
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 
-from app.assets.models import AssetStatus
+from app.assets.models import Asset, AssetStatus
 from app.assets.repository import AssetRepository
 from app.core.exceptions import (
+    AppException,
     BusinessRuleException,
     ConflictException,
     NotFoundException,
     ValidationException,
 )
-from app.movements.models import AssetMovement, MovementType
+from app.movements.models import AssetMovement, MovementType, ReturnCondition
 from app.movements.repository import AssetMovementRepository
-from app.movements.schemas import AssetMovementCreate
+from app.movements.schemas import (
+    AssetMovementCreate,
+    AssetMovementDetail,
+    AssetMovementResponse,
+    BatchDeliveryRequest,
+    BatchReturnRequest,
+)
 from app.organization.services import ensure_can_receive_assets
+
+
+# Situações em que o equipamento está com a TI ou fora de uso: não combinam com um responsável.
+WITHOUT_HOLDER = (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value)
+
+
+def ensure_reservation_respected(
+    status_from: str, holder: uuid.UUID | None, status_to: str, target: uuid.UUID | None
+) -> None:
+    """Reservado para alguém só vai para essa pessoa (ADR-029). Vale para toda movimentação e para a edição do ativo."""
+    if status_from != AssetStatus.RESERVED.value or holder is None or target == holder:
+        return
+    if target is not None or status_to == AssetStatus.RESERVED.value:
+        raise ConflictException(
+            "Ativo reservado para outro colaborador. Cancele a reserva antes de mudar o destinatário.",
+            {"rule": "asset.reserved"},
+        )
 
 
 class AssetMovementService:
@@ -19,8 +45,16 @@ class AssetMovementService:
         self.repo = repo
         self.asset_repo = asset_repo
 
-    async def list_movements_by_asset(self, asset_id: uuid.UUID) -> list[AssetMovement]:
-        return list(await self.repo.list_movements_by_asset(asset_id))
+    async def list_movements_by_asset(self, asset_id: uuid.UUID) -> list[AssetMovementDetail]:
+        return [
+            AssetMovementDetail(
+                **AssetMovementResponse.model_validate(m).model_dump(),
+                from_employee_name=m.from_employee.name if m.from_employee else None,
+                to_employee_name=m.to_employee.name if m.to_employee else None,
+                author_name=(m.author.employee.name if m.author.employee else m.author.email) if m.author else None,
+            )
+            for m in await self.repo.list_movements_by_asset(asset_id)
+        ]
 
     async def create_movement(self, data: AssetMovementCreate, author_id: uuid.UUID) -> AssetMovement:
         # Usa lock transacional para impedir concorrência em operações de movimentação
@@ -105,6 +139,13 @@ class AssetMovementService:
 
         elif movement_type_str == MovementType.TRANSFER.value:
             to_employee_id = data.to_employee_id if data.to_employee_id is not None else asset.employee_id
+            if to_employee_id != asset.employee_id and (
+                asset.employee_id is None or asset.status != AssetStatus.IN_USE.value
+            ):
+                raise BusinessRuleException(
+                    f"Só é possível transferir um ativo que está em uso com alguém (status atual: {asset.status}).",
+                    rule="asset.transfer",
+                )
             status_to = (
                 data.status_to.value if isinstance(data.status_to, AssetStatus) else data.status_to
             ) or asset.status
@@ -127,6 +168,12 @@ class AssetMovementService:
         else:
             raise ValidationException(f"Tipo de movimentação inválido: {movement_type_str}")
 
+        ensure_reservation_respected(status_from, from_employee_id, status_to, to_employee_id)
+        if to_employee_id is not None and status_to in WITHOUT_HOLDER:
+            raise ValidationException(f"Ativo com status {status_to} não pode possuir colaborador atribuído.")
+        if data.condition is not None and movement_type_str != MovementType.RETURN.value:
+            raise ValidationException("A condição do equipamento só é registrada na devolução.")
+
         # Quem já está com o ativo pode mantê-lo (manutenção, transferência de unidade); novo destinatário, não.
         # Reserva não é posse: entregar o que estava reservado para a própria pessoa também conta como receber.
         receives = to_employee_id != from_employee_id or status_from == AssetStatus.RESERVED.value
@@ -145,6 +192,7 @@ class AssetMovementService:
             status_to=status_to,
             ticket_id=ticket_id,
             notes=data.notes,
+            condition=data.condition.value if data.condition else None,
             author_id=author_id,
         )
         movement = await self.repo.create_movement(movement)
@@ -205,18 +253,74 @@ class AssetMovementService:
         )
         return await self.create_movement(data, author_id)
 
+    async def transfer_asset(
+        self,
+        asset_id: uuid.UUID,
+        author_id: uuid.UUID,
+        employee_id: uuid.UUID,
+        ticket_id: uuid.UUID | None = None,
+        notes: str | None = None,
+    ) -> AssetMovement:
+        """Passa o equipamento em uso direto para outra pessoa, sem voltar para a TI."""
+        asset = await self.asset_repo.get_asset_for_update(asset_id)
+        if asset and asset.employee_id == employee_id:
+            raise ConflictException("O ativo já está com este colaborador.")
+        data = AssetMovementCreate(
+            asset_id=asset_id,
+            movement_type=MovementType.TRANSFER,
+            to_employee_id=employee_id,
+            ticket_id=ticket_id,
+            notes=notes or "Transferência direta entre colaboradores.",
+        )
+        return await self.create_movement(data, author_id)
+
+    async def deliver_batch(self, data: BatchDeliveryRequest, author_id: uuid.UUID) -> list[AssetMovement]:
+        """Tudo ou nada: a primeira recusa desfaz a operação inteira e diz qual equipamento a causou."""
+        movements = []
+        for asset_id in sorted(data.asset_ids):  # mesma ordem de travas em qualquer lote
+            with self._naming(await self.asset_repo.get_asset_for_update(asset_id)):
+                movements.append(
+                    await self.deliver_asset(asset_id, author_id, data.employee_id, data.ticket_id, data.notes)
+                )
+        return movements
+
+    async def return_batch(self, data: BatchReturnRequest, author_id: uuid.UUID) -> list[AssetMovement]:
+        """Devolução de vários equipamentos da mesma pessoa. Tudo ou nada."""
+        movements = []
+        for item in sorted(data.items, key=lambda i: i.asset_id):
+            asset = await self.asset_repo.get_asset_for_update(item.asset_id)
+            with self._naming(asset):
+                if asset and (asset.employee_id != data.employee_id or asset.status != AssetStatus.IN_USE.value):
+                    raise ConflictException("O ativo não está mais em uso com este colaborador.")
+                movements.append(
+                    await self.return_asset(item.asset_id, author_id, data.ticket_id, item.notes, item.condition)
+                )
+        return movements
+
+    @staticmethod
+    @contextmanager
+    def _naming(asset: Asset | None) -> Iterator[None]:
+        try:
+            yield
+        except AppException as exc:
+            if asset is not None:
+                exc.message = f"{asset.tag}: {exc.message}"
+            raise
+
     async def return_asset(
         self,
         asset_id: uuid.UUID,
         author_id: uuid.UUID,
         ticket_id: uuid.UUID | None = None,
         notes: str | None = None,
+        condition: ReturnCondition | None = None,
     ) -> AssetMovement:
         data = AssetMovementCreate(
             asset_id=asset_id,
             movement_type=MovementType.RETURN,
             ticket_id=ticket_id,
             notes=notes or "Devolução física do equipamento registrada (aguarda inspeção técnica).",
+            condition=condition,
         )
         return await self.create_movement(data, author_id)
 

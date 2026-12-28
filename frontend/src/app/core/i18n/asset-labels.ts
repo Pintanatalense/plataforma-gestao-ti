@@ -20,6 +20,13 @@ export const MOVEMENT_LABELS: Record<string, string> = {
   DECOMMISSION: 'Baixa'
 };
 
+/** Como o equipamento voltou (só em devoluções). */
+export const CONDITION_LABELS: Record<string, string> = {
+  GOOD: 'Em bom estado',
+  DAMAGED: 'Com dano',
+  INCOMPLETE: 'Incompleto'
+};
+
 export const TICKET_STATUS_LABELS: Record<string, string> = {
   OPENED: 'Aberto',
   IN_PROGRESS: 'Em atendimento',

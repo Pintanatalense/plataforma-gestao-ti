@@ -31,6 +31,7 @@ export interface Custody {
   returned_at: string | null;
   returned_ticket_id: string | null;
   ended_by: string | null;
+  condition?: string | null;
 }
 
 export interface EmployeeAssets {
@@ -53,6 +54,7 @@ export interface EmployeeMovement {
   status_to: string | null;
   ticket_id: string | null;
   notes: string | null;
+  condition?: string | null;
   author: string | null;
 }
 
