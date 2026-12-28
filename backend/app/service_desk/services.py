@@ -241,7 +241,7 @@ class ServiceDeskService:
                 "Abrir chamado em nome de outra pessoa exige a permissão Abrir chamados em nome de outra pessoa."
             )
         employee = await self.session.get(Employee, requested_employee_id)
-        if employee is None or not employee.is_active or employee.deleted_at is not None or employee.status == "DESLIGADO":
+        if employee is None or employee.is_offboarded:
             raise BusinessRuleException("Solicitante inválido ou inativo.")
         return employee
 

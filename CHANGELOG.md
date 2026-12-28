@@ -4,6 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+### Segurança
+
+- **Desligar um colaborador agora encerra o acesso dele.** Antes, excluir, desativar ou mudar a situação para *Desligado* deixava a conta aberta: login e sessões continuavam valendo. Os três caminhos passam pela mesma regra, que encerra a conta e as sessões na mesma transação e registra na auditoria. Reativar o cadastro não reabre a conta: isso é feito em *Usuários* (botão novo *Reativar conta*), confirmando os perfis; permissões críticas precisam ser concedidas de novo. Vale também quando as duas operações são simultâneas: a conta não termina aberta com a pessoa desligada. Colaborador desligado não recebe equipamento. Ver [ADR-028](docs/decisions/ADR-028-central-do-colaborador.md).
+
+### Mudanças de comportamento
+
+- **Desligar quem tem conta exige também `identity.users.update`.** Sem conta vinculada, basta `organization.employees.update`. A situação do colaborador só aceita `ATIVO`, `AFASTADO` e `DESLIGADO`. Pela API, reativar uma conta exige informar `role_ids` (e `is_admin`, se era administradora). **Atualização:** contas de quem já constava como desligado **não** são encerradas sozinhas; o ADR-028 traz a consulta que as lista.
+
 ### Documentação
 
 - **Chamados vinculados:** roteiro de teste entre setores (Etapa 10c do `docs/12`), seção no manual de utilização, validação registrada no ADR-026 e a solução do erro 500 que aparece em desenvolvimento quando o código é atualizado sem reconstruir a imagem (`docs/10`, item 5b).

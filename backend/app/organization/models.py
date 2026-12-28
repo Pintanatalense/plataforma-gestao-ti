@@ -93,3 +93,8 @@ class Employee(Base, TimestampMixin, SoftDeleteMixin):
     subordinates: Mapped[list["Employee"]] = relationship("Employee", back_populates="manager")
 
     user_account: Mapped["UserAccount | None"] = relationship("UserAccount", back_populates="employee", uselist=False)
+
+    @property
+    def is_offboarded(self) -> bool:
+        """Desligado, por qualquer um dos campos (cadastros antigos podem ter só ``status`` ou só ``is_active``)."""
+        return not self.is_active or self.deleted_at is not None or self.status == "DESLIGADO"

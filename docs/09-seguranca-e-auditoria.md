@@ -9,6 +9,7 @@ Este documento consolida os controles de segurança técnica, mecanismos de prot
 * **Hashing de Credenciais:** As senhas dos usuários nunca são armazenadas em texto plano. É utilizado o algoritmo criptográfico **bcrypt** com salting automático e fator de custo adaptativo.
 * **Tokens de Acesso (JWT):** A sessão utiliza JSON Web Tokens assinados com algoritmo HMAC-SHA256 utilizando o `SECRET_KEY` configurado nas variáveis de ambiente.
   * **Revogação (ADR-016):** cada token leva a versão de sessão do usuário (`tv`); trocar ou redefinir a senha, desativar o usuário ou mudar seus perfis incrementa a versão e derruba as sessões abertas (401). A troca da própria senha devolve um token novo para a sessão atual. O login tem limite de 30 tentativas/minuto por IP no Nginx (429), além do bloqueio de 15 min após 5 senhas erradas na conta.
+  * **Desligamento (ADR-028):** desligar o colaborador, por qualquer caminho, encerra a conta local e as sessões na mesma transação. Exige também `identity.users.update` quando há conta. Reativar o cadastro não reabre a conta.
 * **Proteção de Segredos e Chaves de Integração:**
   * As credenciais das integrações (SMTP, Telegram, WhatsApp/Meta, Slack, chaves VAPID) ficam cifradas com Fernet (`APP_ENCRYPTION_KEY`) na tabela `channel_configs`; a interface mostra a senha mascarada (`********`) e nunca devolve o segredo. **Guarde `APP_ENCRYPTION_KEY` fora do servidor: sem ela, um backup restaurado não consegue decifrar essas credenciais.**
   * Nenhuma senha ou token de serviço é registrado em logs de aplicação ou exposto em respostas de erro da API.
@@ -47,9 +48,9 @@ A plataforma possui um sistema de auditoria centralizado através da tabela `aud
 * **Como funciona:** o barramento interno de eventos grava na tabela `audit_logs` todo evento publicado pelos módulos (`backend/app/audit/listener.py`).
 * **Eventos que existem hoje:**
   * Chamados: `ticket.created`, `ticket.status_changed`, `ticket.interaction_added`, `ticket.assigned`, `ticket.priority_changed`, `ticket.closed`, `ticket.material_added` e os eventos de vínculo, reserva, entrega, devolução e inspeção de ativos (`ticket.asset_*`);
-  * Colaborador criado (`employee.created`);
+  * Colaborador criado (`employee.created`), desligado (`employee.offboarded`) e reativado (`employee.reactivated`); os dois últimos na categoria de segurança;
   * Backups: `backup.completed` e `backup.failed`;
-  * Identidade: `identity.login_success`, `identity.login_failed`, `identity.login_blocked`, `identity.user_created`, `identity.user_updated` (só os nomes dos campos alterados), `identity.user_deactivated`, `identity.password_reset_by_admin`, `identity.password_changed`, `identity.role_created`, `identity.role_updated`, `identity.role_deleted`;
+  * Identidade: `identity.login_success`, `identity.login_failed`, `identity.login_blocked`, `identity.user_created`, `identity.user_updated` (só os nomes dos campos alterados), `identity.user_deactivated`, `identity.user_reactivated`, `identity.password_reset_by_admin`, `identity.password_changed`, `identity.role_created`, `identity.role_updated`, `identity.role_deleted`;
   * Recuperação de senha por e-mail (ADR-018): `identity.password_reset_requested`, `identity.password_reset_completed`, `identity.password_reset_send_failed`, `identity.password_reset_configured`;
   * Empresa e e-mail: `organization.company_updated` (só os nomes dos campos), `organization.company_logo_updated`, `notifications.email_configured`;
   * Canais de notificação: `notifications.channel_unlinked` e degradação de canal;

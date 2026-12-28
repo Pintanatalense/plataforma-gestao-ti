@@ -103,14 +103,17 @@ export class EmployeeList implements OnInit {
   }
 
   deleteEmployee(id: string) {
-    if (confirm('Tem certeza que deseja inativar/remover este colaborador?')) {
+    if (confirm(
+      'Desligar este colaborador? Se ele tiver conta de acesso, ela será encerrada e as sessões abertas cairão. '
+      + 'O histórico é mantido. Reativar o cadastro depois não reativa a conta.'
+    )) {
       this.orgService.deleteEmployee(id).subscribe({
         next: () => {
-          this.snackBar.open('Colaborador inativado com sucesso', 'Fechar', { duration: 3000 });
+          this.snackBar.open('Colaborador desligado com sucesso', 'Fechar', { duration: 3000 });
           this.loadData();
         },
         error: (err) => {
-          this.snackBar.open(apiErrorMessage(err, 'Erro ao inativar colaborador'), 'Fechar', { duration: 4000 });
+          this.snackBar.open(apiErrorMessage(err, 'Erro ao desligar colaborador'), 'Fechar', { duration: 4000 });
         }
       });
     }
