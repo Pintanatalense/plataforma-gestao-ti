@@ -83,7 +83,8 @@ histórico aparece "sem registro", sem data inventada.
 
 **Cadastro.** Seis campos opcionais em `employees`: e-mail corporativo, ramal, local de trabalho, tipo de vínculo, admissão
 e fim previsto. O e-mail corporativo é **independente do login**: mudar um não muda o outro, e a migration não copia nada. Ele
-pode se repetir (caixas compartilhadas). O fim previsto é informativo e não desliga ninguém. Ciclo de gestores é recusado.
+pode se repetir (caixas compartilhadas). O fim previsto é informativo e não desliga ninguém. Ciclo de gestores é recusado,
+inclusive quando duas alterações simultâneas o fechariam juntas (trocas de gestor são feitas uma por vez).
 
 **Quem vê o quê:**
 

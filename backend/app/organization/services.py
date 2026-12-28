@@ -280,6 +280,9 @@ class OrganizationService:
         return await self.get_employee(employee.id, include_inactive=True)
 
     async def update_employee(self, employee_id: uuid.UUID, schema: EmployeeUpdate, actor: Actor) -> Employee:
+        if schema.manager_id is not None:
+            # Antes da trava do colaborador: gravar o gestor também trava a linha dele, e a ordem inversa daria impasse.
+            await self.repo.serialize_hierarchy_changes()
         employee = await self._lock_employee(employee_id)
         self._reject_contradictory_status(schema.status, schema.is_active)
         before = self._snapshot(employee)
