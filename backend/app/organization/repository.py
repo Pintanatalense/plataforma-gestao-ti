@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Sequence
 
-from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy import and_, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -218,6 +218,11 @@ class OrganizationRepository:
             return rows, len(rows)
         total = await self.session.scalar(select(func.count()).select_from(Employee).where(*conditions))
         return rows, int(total or 0)
+
+    async def serialize_hierarchy_changes(self) -> None:
+        """Uma troca de gestor por vez, até o fim da transação: duas válidas sozinhas podem, juntas, fechar um ciclo."""
+        if self.session.get_bind().dialect.name == "postgresql":  # o SQLite dos testes não tem esta trava
+            await self.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('organization:hierarchy'))"))
 
     async def manager_of(self, employee_id: uuid.UUID) -> uuid.UUID | None:
         return await self.session.scalar(select(Employee.manager_id).where(Employee.id == employee_id))
