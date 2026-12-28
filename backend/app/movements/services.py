@@ -27,6 +27,19 @@ from app.organization.services import ensure_can_receive_assets
 WITHOUT_HOLDER = (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value)
 
 
+def ensure_reservation_respected(
+    status_from: str, holder: uuid.UUID | None, status_to: str, target: uuid.UUID | None
+) -> None:
+    """Reservado para alguém só vai para essa pessoa (ADR-029). Vale para toda movimentação e para a edição do ativo."""
+    if status_from != AssetStatus.RESERVED.value or holder is None or target == holder:
+        return
+    if target is not None or status_to == AssetStatus.RESERVED.value:
+        raise ConflictException(
+            "Ativo reservado para outro colaborador. Cancele a reserva antes de mudar o destinatário.",
+            {"rule": "asset.reserved"},
+        )
+
+
 class AssetMovementService:
     def __init__(self, repo: AssetMovementRepository, asset_repo: AssetRepository):
         self.repo = repo
@@ -94,8 +107,6 @@ class AssetMovementService:
                 raise BusinessRuleException("Ativo em manutenção não pode ser entregue.")
             if not data.to_employee_id:
                 raise ValidationException("Atribuição de ativo exige o colaborador responsável (to_employee_id).")
-            if asset.status == AssetStatus.RESERVED.value and asset.employee_id not in (None, data.to_employee_id):
-                raise ConflictException("Ativo reservado para outro colaborador. Cancele a reserva antes de entregar.")
 
             to_employee_id = data.to_employee_id
             status_to = (
@@ -157,6 +168,7 @@ class AssetMovementService:
         else:
             raise ValidationException(f"Tipo de movimentação inválido: {movement_type_str}")
 
+        ensure_reservation_respected(status_from, from_employee_id, status_to, to_employee_id)
         if to_employee_id is not None and status_to in WITHOUT_HOLDER:
             raise ValidationException(f"Ativo com status {status_to} não pode possuir colaborador atribuído.")
         if data.condition is not None and movement_type_str != MovementType.RETURN.value:

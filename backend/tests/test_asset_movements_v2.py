@@ -103,6 +103,68 @@ async def test_reserved_asset_is_not_delivered_to_another_person(client, db_sess
     await _deliver(client, env, other, bia)
 
 
+@pytest.mark.parametrize("body", [
+    {"movement_type": "MAINTENANCE"},
+    {"movement_type": "MAINTENANCE", "status_to": "IN_USE"},
+    {"movement_type": "ASSIGNMENT"},
+    {"movement_type": "TRANSFER", "status_to": "IN_USE"},
+])
+async def test_no_generic_movement_hands_a_reserved_asset_to_another_person(client, db_session, env, body):
+    ana, bia, _ = env["people"]
+    asset = env["assets"][0]
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    before = await _count(db_session)
+    response = await client.post(
+        f"{URL}/", json={"asset_id": str(asset.id), "to_employee_id": str(bia.id), **body}, headers=env["h"]
+    )
+    assert response.status_code in (400, 409), response.text
+    assert await _state(db_session, asset) == ("RESERVED", ana.id) and await _count(db_session) == before
+
+
+async def test_editing_the_asset_does_not_bypass_the_reservation(client, db_session, env):
+    ana, bia, _ = env["people"]
+    asset = env["assets"][0]
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    h = headers_for(env["user"], "assets.write", "assets.read", "assets.movements.write")
+
+    base = {"name": asset.name, "tag": asset.tag, "category_id": str(asset.category_id), "unit_id": str(asset.unit_id)}
+
+    async def edit(body):
+        return (await client.put(f"/api/v1/assets/{asset.id}", json={**base, **body}, headers=h)).status_code
+
+    assert await edit({"employee_id": str(bia.id), "status": "IN_USE"}) == 409
+    assert await edit({"employee_id": str(bia.id)}) == 409  # trocar o destinatário também exige cancelar
+    assert await edit({"employee_id": None}) == 409  # sem destinatário, qualquer pessoa poderia receber
+    assert await _state(db_session, asset) == ("RESERVED", ana.id)
+    assert await edit({"name": "Notebook conferido"}) == 200
+    assert await edit({"employee_id": None, "status": "IN_STOCK"}) == 200  # equivale a cancelar a reserva
+    assert await _state(db_session, asset) == ("IN_STOCK", None)
+
+
+async def test_transport_to_another_unit_keeps_the_recipient(client, db_session, env):
+    """Levar o equipamento reservado a outra unidade não entrega nem muda o destinatário (o transportador vai na observação)."""
+    ana, bia, _ = env["people"]
+    asset = env["assets"][0]
+    site = await make_org(db_session)
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    body = {"asset_id": str(asset.id), "movement_type": "TRANSFER", "to_unit_id": str(site.unit.id), "notes": "levado por Caio"}
+    moved = await _post(client, env, "", body)
+    assert (moved["to_unit_id"], moved["to_employee_id"]) == (str(site.unit.id), str(ana.id))
+    assert await _state(db_session, asset) == ("RESERVED", ana.id)
+    await _post(client, env, f"{asset.id}/deliver", {"employee_id": str(bia.id)}, 409)
+    await _deliver(client, env, asset, ana)
+
+    # mudou o destinatário de outro equipamento: cancela a reserva e registra a nova, tudo no histórico
+    other = env["assets"][1]
+    await _post(client, env, f"{other.id}/reserve", {"employee_id": str(ana.id)})
+    await _post(client, env, f"{other.id}/cancel-reservation", {})
+    await _post(client, env, f"{other.id}/reserve", {"employee_id": str(bia.id)})
+    await _deliver(client, env, other, bia)
+    history = (await client.get(f"{URL}/asset/{other.id}", headers=env["h"])).json()
+    kinds = [m["movement_type"] for m in history]
+    assert sorted(kinds) == ["ASSIGNMENT", "RESERVATION", "RESERVATION", "RESERVATION_CANCEL"]
+
+
 # --- Condição na devolução ------------------------------------------------------------------------------------
 
 async def test_return_records_the_condition_and_history_shows_names(client, db_session, env):

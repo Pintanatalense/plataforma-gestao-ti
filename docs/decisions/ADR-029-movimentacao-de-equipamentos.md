@@ -1,6 +1,7 @@
 # ADR-029 — Transferência direta, condição na devolução e movimentação em lote
 
-**Status:** proposto; implementado em `feat/movimentacao-de-equipamentos` para revisão (2026-12-26).
+**Status:** regra de reserva (item 4) aprovada pelo proprietário em 2026-12-27; demais itens implementados em
+`feat/movimentacao-de-equipamentos`, aguardando revisão e integração.
 
 ## Contexto
 
@@ -22,7 +23,11 @@
 3. **Lotes** (`POST /movements/deliveries` e `/returns`): até 50 ativos de uma pessoa, **tudo ou nada**. A recusa diz qual
    patrimônio a causou. Na devolução, informa-se com quem os ativos deveriam estar; se algum mudou de mãos, nada é gravado.
 4. **Coerência:** ativo em estoque, aguardando inspeção ou baixado não tem responsável, em nenhuma movimentação. Ativo
-   reservado para alguém só é entregue a essa pessoa; para outra, cancela-se a reserva antes.
+   reservado para alguém só é entregue a essa pessoa. Para mudar o destinatário, cancela-se a reserva e registra-se a nova
+   destinação, ficando as duas no histórico. A regra vale para entrega, lote, chamado, movimentação genérica e edição do
+   ativo. Reserva sem destinatário (só do chamado) pode ser entregue a qualquer pessoa.
+   **Transporte não é entrega:** levar o equipamento a outra unidade ou obra troca a unidade e mantém o destinatário. Quem
+   transporta não vira responsável (pode constar na observação); a entrega é registrada quando a pessoa recebe.
 5. O histórico do ativo traz os nomes gravados no cadastro, inclusive de desligados, e quem registrou.
 
 Tudo usa a permissão existente `assets.movements.write` e o mesmo serviço, com as mesmas travas.
