@@ -15,11 +15,12 @@ from app.core.events import Event, event_bus
 from app.core.exceptions import BusinessRuleException, ConflictException, NotFoundException, ValidationException
 from app.identity.services import Actor, IdentityService
 from app.organization.models import Company, Employee, Sector, Unit
-from app.organization.repository import OrganizationRepository
+from app.organization.repository import EmployeeFilters, OrganizationRepository
 from app.organization.schemas import (
     CompanyCreate,
     CompanyUpdate,
     EmployeeCreate,
+    EmployeeExtraFields,
     EmployeeUpdate,
     SectorCreate,
     SectorUpdate,
@@ -196,8 +197,31 @@ class OrganizationService:
             raise NotFoundException("Colaborador", employee_id)
         return employee
 
-    async def list_employees(self, unit_id: uuid.UUID | None = None, sector_id: uuid.UUID | None = None, include_inactive: bool = True) -> Sequence[Employee]:
-        return await self.repo.list_employees(unit_id, sector_id, include_inactive=include_inactive)
+    async def list_employees(self, filters: EmployeeFilters | None = None) -> tuple[Sequence[Employee], int]:
+        return await self.repo.list_employees(filters or EmployeeFilters())
+
+    async def _ensure_valid_manager(self, manager_id: uuid.UUID, employee_id: uuid.UUID | None) -> None:
+        """Gestor existente e fora da própria linha de subordinados (A gerencia B, que gerencia A)."""
+        if manager_id == employee_id:
+            raise BusinessRuleException("Um colaborador não pode ser gestor de si mesmo.")
+        await self.get_employee(manager_id, include_inactive=True)
+        seen: set[uuid.UUID] = set()
+        above = await self.repo.manager_of(manager_id)
+        while employee_id is not None and above is not None and above not in seen:
+            if above == employee_id:
+                raise BusinessRuleException(
+                    "O gestor escolhido é subordinado deste colaborador.", rule="employee.manager_cycle"
+                )
+            seen.add(above)
+            above = await self.repo.manager_of(above)
+
+    @staticmethod
+    def _ensure_valid_period(employee: Employee) -> None:
+        start, end = employee.admission_date, employee.expected_end_date
+        if start and end and end < start:
+            raise ValidationException(
+                "O fim previsto não pode ser anterior à admissão.", {"field": "expected_end_date"}
+            )
 
     async def _validate_unit_sector(self, unit_id: uuid.UUID, sector_id: uuid.UUID) -> None:
         """Garante que unidade e setor existem e que o setor pertence à unidade."""
@@ -215,7 +239,7 @@ class OrganizationService:
         await self._validate_unit_sector(unit_id, schema.sector_id)
         
         if schema.manager_id:
-            await self.get_employee(schema.manager_id, include_inactive=True)
+            await self._ensure_valid_manager(schema.manager_id, None)
             
         reg = schema.registration_number or schema.registration
         if not reg:
@@ -235,7 +259,9 @@ class OrganizationService:
             phone=schema.phone,
             status=schema.status,
             is_active=True,
+            **{name: getattr(schema, name) for name in EmployeeExtraFields.model_fields},
         )
+        self._ensure_valid_period(employee)
         if schema.status == "DESLIGADO" or not schema.is_active:
             # Cadastro que já nasce desligado (histórico): ainda não existe conta a encerrar.
             employee.soft_delete()
@@ -254,8 +280,12 @@ class OrganizationService:
         return await self.get_employee(employee.id, include_inactive=True)
 
     async def update_employee(self, employee_id: uuid.UUID, schema: EmployeeUpdate, actor: Actor) -> Employee:
+        if schema.manager_id is not None:
+            # Antes da trava do colaborador: gravar o gestor também trava a linha dele, e a ordem inversa daria impasse.
+            await self.repo.serialize_hierarchy_changes()
         employee = await self._lock_employee(employee_id)
         self._reject_contradictory_status(schema.status, schema.is_active)
+        before = self._snapshot(employee)
 
         if schema.sector_id is not None:
             sector = await self.get_sector(schema.sector_id, include_inactive=True)
@@ -267,12 +297,11 @@ class OrganizationService:
             await self._validate_unit_sector(schema.unit_id, employee.sector_id)
             employee.unit_id = schema.unit_id
             
-        if schema.manager_id is not None:
-            if schema.manager_id == employee.id:
-                raise BusinessRuleException("Um colaborador não pode ser gestor de si mesmo.")
-            await self.get_employee(schema.manager_id, include_inactive=True)
+        if "manager_id" in schema.model_fields_set:  # nulo explícito retira o gestor
+            if schema.manager_id is not None and schema.manager_id != employee.manager_id:
+                await self._ensure_valid_manager(schema.manager_id, employee.id)
             employee.manager_id = schema.manager_id
-            
+
         if schema.name is not None:
             employee.name = schema.name
         pos = schema.position if schema.position is not None else schema.job_title
@@ -288,15 +317,29 @@ class OrganizationService:
                 raise ConflictException("Matrícula já cadastrada.", {"field": "registration_number"})
             employee.registration_number = reg
 
+        for name in EmployeeExtraFields.model_fields.keys() & schema.model_fields_set:
+            setattr(employee, name, getattr(schema, name))
+        self._ensure_valid_period(employee)
+
         if schema.status == "DESLIGADO" or schema.is_active is False:
             await self._offboard(employee, actor)
         elif (schema.status is not None and employee.is_offboarded) or (schema.is_active and not employee.is_active):
             await self._reactivate(employee, schema.status or "ATIVO", actor)
         elif schema.status is not None:
             employee.status = schema.status  # ATIVO <-> AFASTADO: não mexe no acesso (ADR-028)
-            
+
         await self.repo.update_employee(employee)
+        changed = sorted(name for name, value in self._snapshot(employee).items() if value != before[name])
+        if changed:
+            await self._audit_employee("employee.updated", employee, {"changed": changed}, actor)
         return await self.get_employee(employee.id, include_inactive=True)
+
+    @staticmethod
+    def _snapshot(employee: Employee) -> dict:
+        """Campos do cadastro para saber o que mudou (a auditoria leva só os nomes). Desligar e reativar têm evento próprio."""
+        names = ("unit_id", "sector_id", "manager_id", "name", "registration_number", "position", "phone")
+        values = {name: getattr(employee, name) for name in (*names, *EmployeeExtraFields.model_fields)}
+        return values | {"on_leave": employee.status == "AFASTADO"}
 
     async def delete_employee(self, employee_id: uuid.UUID, actor: Actor) -> None:
         await self._offboard(await self._lock_employee(employee_id), actor)

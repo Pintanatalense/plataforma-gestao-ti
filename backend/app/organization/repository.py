@@ -5,13 +5,83 @@ Centraliza as queries no banco de dados para Company, Unit, Sector e Employee.
 """
 
 import uuid
+from dataclasses import dataclass
 from typing import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.organization.models import Company, Employee, Sector, Unit
+
+
+# Mesma regra de ``Employee.is_offboarded``, em SQL.
+OFFBOARDED = or_(Employee.is_active.is_(False), Employee.deleted_at.is_not(None), Employee.status == "DESLIGADO")
+
+
+@dataclass(frozen=True)
+class EmployeeFilters:
+    unit_id: uuid.UUID | None = None
+    sector_id: uuid.UUID | None = None
+    manager_id: uuid.UUID | None = None
+    status: str | None = None
+    include_inactive: bool = True
+    q: str | None = None
+    # A busca só alcança patrimônio/série e login para quem pode ver esses dados (decidido no router).
+    search_assets: bool = False
+    search_login: bool = False
+    limit: int | None = None
+    offset: int = 0
+
+    def conditions(self) -> list:
+        found: list = []
+        if not self.include_inactive:
+            found.append(Employee.is_active.is_(True))
+        if self.unit_id:
+            found.append(Employee.unit_id == self.unit_id)
+        if self.sector_id:
+            found.append(Employee.sector_id == self.sector_id)
+        if self.manager_id:
+            found.append(Employee.manager_id == self.manager_id)
+        if self.status == "DESLIGADO":
+            found.append(OFFBOARDED)
+        elif self.status:
+            found.append(and_(Employee.status == self.status, not_(OFFBOARDED)))
+        # cada palavra precisa aparecer em algum campo: "silva financeiro" não exige a ordem do cadastro
+        for word in (self.q or "").split():
+            found.append(self._matches(word))
+        return found
+
+    def _matches(self, word: str):
+        # texto literal: % e _ digitados não viram curinga
+        pattern = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+        def like(column):
+            return column.ilike(pattern, escape="\\")
+
+        options = [
+            like(column)
+            for column in (
+                Employee.name, Employee.registration_number, Employee.position, Employee.corporate_email,
+                Employee.extension,
+            )
+        ]
+        if self.search_assets:
+            from app.assets.models import Asset
+
+            options.append(Employee.id.in_(
+                select(Asset.employee_id).where(
+                    Asset.employee_id.is_not(None), Asset.is_active.is_(True),
+                    or_(like(Asset.tag), like(Asset.serial_number)),
+                )
+            ))
+        if self.search_login:
+            from app.identity.models import UserAccount
+
+            options.append(Employee.id.in_(
+                select(UserAccount.employee_id).where(UserAccount.employee_id.is_not(None), like(UserAccount.email))
+            ))
+        return or_(*options)
 
 
 class OrganizationRepository:
@@ -135,19 +205,27 @@ class OrganizationRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def list_employees(self, unit_id: uuid.UUID | None = None, sector_id: uuid.UUID | None = None, include_inactive: bool = True) -> Sequence[Employee]:
+    async def list_employees(self, filters: EmployeeFilters) -> tuple[Sequence[Employee], int]:
+        """Colaboradores filtrados e o total sem a paginação."""
+        conditions = filters.conditions()
         stmt = select(Employee).options(
             selectinload(Employee.sector).selectinload(Sector.unit)
-        )
-        if not include_inactive:
-            stmt = stmt.where(Employee.is_active.is_(True))
-        if unit_id:
-            stmt = stmt.where(Employee.unit_id == unit_id)
-        if sector_id:
-            stmt = stmt.where(Employee.sector_id == sector_id)
-        stmt = stmt.order_by(Employee.name)
-        result = await self.session.execute(stmt)
-        return result.scalars().all()
+        ).where(*conditions).order_by(Employee.name, Employee.id).offset(filters.offset)
+        if filters.limit is not None:
+            stmt = stmt.limit(filters.limit)
+        rows = (await self.session.execute(stmt)).scalars().all()
+        if filters.limit is None and not filters.offset:
+            return rows, len(rows)
+        total = await self.session.scalar(select(func.count()).select_from(Employee).where(*conditions))
+        return rows, int(total or 0)
+
+    async def serialize_hierarchy_changes(self) -> None:
+        """Uma troca de gestor por vez, até o fim da transação: duas válidas sozinhas podem, juntas, fechar um ciclo."""
+        if self.session.get_bind().dialect.name == "postgresql":  # o SQLite dos testes não tem esta trava
+            await self.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('organization:hierarchy'))"))
+
+    async def manager_of(self, employee_id: uuid.UUID) -> uuid.UUID | None:
+        return await self.session.scalar(select(Employee.manager_id).where(Employee.id == employee_id))
 
     async def create_employee(self, employee: Employee) -> Employee:
         self.session.add(employee)

@@ -5,11 +5,11 @@ Contém as entidades de negócio responsáveis por modelar a hierarquia
 da empresa: Company, Unit, Sector e Employee.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING
 import uuid
 
-from sqlalchemy import Boolean, Enum, ForeignKey, String, Text, DateTime
+from sqlalchemy import Boolean, Date, Enum, ForeignKey, String, Text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.soft_delete import SoftDeleteMixin
@@ -83,7 +83,15 @@ class Employee(Base, TimestampMixin, SoftDeleteMixin):
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ATIVO", nullable=False)  # "ATIVO", "AFASTADO", "DESLIGADO"
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
-    
+
+    # Contato de trabalho. Independente do login (``UserAccount.email``): mudar um nunca muda o outro.
+    corporate_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    extension: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    work_location: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    employment_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    admission_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expected_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)  # só informativo: não desliga ninguém
+
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     unit: Mapped["Unit"] = relationship("Unit", back_populates="employees", foreign_keys=[unit_id], lazy="selectin")

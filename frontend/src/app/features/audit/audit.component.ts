@@ -18,6 +18,7 @@ const EVENT_LABELS: Record<string, string> = {
   'identity.user_updated': 'Usuário alterado',
   'identity.user_deactivated': 'Usuário inativado',
   'identity.user_reactivated': 'Usuário reativado',
+  'employee.updated': 'Cadastro de colaborador alterado',
   'employee.offboarded': 'Colaborador desligado',
   'employee.reactivated': 'Colaborador reativado',
   'identity.password_reset_by_admin': 'Senha redefinida por administrador',

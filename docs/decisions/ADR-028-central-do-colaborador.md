@@ -1,7 +1,8 @@
 # ADR-028 — Central do Colaborador: desligamento encerra o acesso local
 
-**Status:** aceito **somente na Entrega 1** (desligamento local seguro). O restante está em discussão e não autoriza
-implementação.
+**Status:** aceito nas entregas abaixo; o que não está descrito como decisão continua em discussão.
+- **Entrega 1** (desligamento local seguro): autorizada em 2026-12-25.
+- **Entrega 2** (ficha, cadastro ampliado e busca): autorizada em 2026-12-26.
 **Data:** 2026-12-25
 **Numeração:** provisória. O 027 fica preservado até se esclarecer a proposta anterior que o usa.
 **Depende de:** ADR-002 (autenticação própria), ADR-016 (versão de sessão), ADR-023 (auditoria imutável).
@@ -73,7 +74,36 @@ FROM employees e JOIN user_accounts u ON u.employee_id = e.id
 WHERE u.is_active AND (upper(trim(e.status)) = 'DESLIGADO' OR NOT e.is_active OR e.deleted_at IS NOT NULL);
 ```
 
+## Decisão (Entrega 2): ficha individual
+
+**A ficha só consulta.** `app/employee_center` compõe a resposta na hora, a partir dos módulos donos dos dados. Nada é
+copiado: a posse atual vem do ativo; os períodos de posse, das movimentações. Reserva não é posse. Posse anterior ao
+histórico aparece "sem registro", sem data inventada.
+
+**Cadastro.** Seis campos opcionais em `employees`: e-mail corporativo, ramal, local de trabalho, tipo de vínculo, admissão
+e fim previsto. O e-mail corporativo é **independente do login**: mudar um não muda o outro, e a migration não copia nada. Ele
+pode se repetir (caixas compartilhadas). O fim previsto é informativo e não desliga ninguém. Ciclo de gestores é recusado,
+inclusive quando duas alterações simultâneas o fechariam juntas (trocas de gestor são feitas uma por vez).
+
+**Quem vê o quê:**
+
+| Parte | Permissão |
+|---|---|
+| Cadastro, gestor e lista | `organization.employees.read` |
+| Equipamentos e movimentações | a anterior **e** `assets.read` |
+| Conta de acesso (login e situação) | a anterior **e** `identity.users.read` |
+| Chamados | só os que a pessoa já poderia abrir no Service Desk; os outros não aparecem nem no total |
+
+A busca segue a mesma regra: procurar por patrimônio, série ou login só encontra algo para quem vê esses dados.
+
+**Auditoria:** `employee.updated` guarda os nomes dos campos alterados, nunca os valores.
+
+Ficam fora: observações livres (risco de dado sensível sem regra de visibilidade), foto, documentos pessoais e a visão da
+própria pessoa sobre a sua ficha.
+
 ## Alternativas consideradas
+
+- **Tabela com o resumo da ficha:** consulta mais rápida, mas criaria divergência de posse. Reavaliar só com medição.
 
 - **Consultar o colaborador em cada login e requisição:** fecharia também os casos antigos, mas poderia bloquear de surpresa
   um administrador vinculado a um cadastro desligado, sem registro. Descartada.
@@ -84,8 +114,8 @@ WHERE u.is_active AND (upper(trim(e.status)) = 'DESLIGADO' OR NOT e.is_active OR
 
 - Quem cuida só de colaboradores passa a receber 403 ao desligar alguém com conta.
 - Clientes da API que gravavam situação livre ou reativavam conta só com `is_active` precisam se ajustar.
-- Sem migration.
-- **Rollback:** reverter o PR. Contas encerradas continuam encerradas e podem ser reabertas em *Usuários*.
+- A Entrega 1 não tem migration; a Entrega 2 só acrescenta colunas opcionais (`a7e8f9a0b1c2d`).
+- **Rollback:** reverter o PR. Desfazer a migration da Entrega 2 apaga o que foi preenchido nos campos novos. Contas encerradas continuam encerradas e podem ser reabertas em *Usuários*.
 
 ## Direcionamento das próximas entregas (não autorizado para implementação)
 
