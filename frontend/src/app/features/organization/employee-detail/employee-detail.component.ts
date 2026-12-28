@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,7 @@ import {
   EmployeeTicket,
   Page
 } from '../../../core/services/employee-center.service';
+import { OFFBOARDING_PERMISSION, OffboardingService, OffboardingSummary } from '../../../core/services/offboarding.service';
 import {
   EMPLOYEE_STATUS_LABELS,
   EMPLOYMENT_TYPE_LABELS,
@@ -55,6 +56,8 @@ export class EmployeeDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private center = inject(EmployeeCenterService);
   private organization = inject(OrganizationService);
+  private offboarding = inject(OffboardingService);
+  private router = inject(Router);
   private auth = inject(AuthService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
@@ -71,6 +74,13 @@ export class EmployeeDetailComponent implements OnInit {
   tickets = emptySection<EmployeeTicket>();
   movements = emptySection<EmployeeMovement>();
 
+  /** Processo aberto desta pessoa; o botão de iniciar só aparece quando se sabe que não há um. */
+  openProcessId: string | null = null;
+  /** Processo concluído que tratou o desligamento atual: não faz sentido oferecer outro. */
+  completedProcessId: string | null = null;
+  canStartOffboarding = false;
+  starting = false;
+
   readonly assetStatus = ASSET_STATUS_LABELS;
   readonly movementLabels = MOVEMENT_LABELS;
   readonly ticketStatus = TICKET_STATUS_LABELS;
@@ -80,6 +90,9 @@ export class EmployeeDetailComponent implements OnInit {
       this.id = params.get('id') ?? '';
       this.record = null;
       this.assets = null;
+      this.openProcessId = null;
+      this.completedProcessId = null;
+      this.canStartOffboarding = false;
       this.load();
     });
   }
@@ -94,6 +107,7 @@ export class EmployeeDetailComponent implements OnInit {
         this.record = record;
         this.isLoading = false;
         this.loadTickets();
+        this.loadOffboarding();
         if (record.sections.assets) {
           this.loadAssets();
           this.loadMovements();
@@ -121,6 +135,46 @@ export class EmployeeDetailComponent implements OnInit {
       error: (err) => {
         if (id !== this.id) return;
         this.assetsError = apiErrorMessage(err, 'Não foi possível carregar os equipamentos.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  private loadOffboarding(): void {
+    if (!this.can(OFFBOARDING_PERMISSION)) return;
+    const id = this.id;
+    // vêm os abertos primeiro
+    this.offboarding.list({ employee_id: id }, 50, 0).subscribe({
+      next: ({ items }) => {
+        if (id !== this.id) return;
+        this.openProcessId = items.find((p) => p.status === 'OPEN')?.id ?? null;
+        this.completedProcessId = items.find((p) => p.status === 'COMPLETED' && this.closedCurrentOffboarding(p))?.id ?? null;
+        this.canStartOffboarding = !this.openProcessId && !this.completedProcessId;
+        this.cdr.markForCheck();
+      },
+      error: () => {} // atalho: o processo continua acessível pelo menu Desligamentos
+    });
+  }
+
+  /** Quem voltou e foi desligado de novo depois daquele processo pode precisar de outro. */
+  private closedCurrentOffboarding(process: OffboardingSummary): boolean {
+    const since = this.record?.employee.deactivated_at;
+    return this.status === 'DESLIGADO' && (!since || !process.closed_at || new Date(process.closed_at) >= new Date(since));
+  }
+
+  startOffboarding(): void {
+    const effect = this.status === 'DESLIGADO'
+      ? 'a pessoa já está desligada, e o processo acompanha o que falta.'
+      : 'a pessoa continua ativa até você executar o desligamento.';
+    if (!confirm(`Abrir o processo de desligamento? Isso cria o checklist; ${effect}`)) {
+      return;
+    }
+    this.starting = true;
+    this.offboarding.open(this.id).subscribe({
+      next: (process) => this.router.navigate(['/offboardings', process.id]),
+      error: (err) => {
+        this.starting = false;
+        this.snackBar.open(apiErrorMessage(err, 'Não foi possível abrir o processo.'), 'Fechar', { duration: 5000 });
         this.cdr.markForCheck();
       }
     });

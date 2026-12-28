@@ -68,6 +68,8 @@ Quem tem apenas permissão de editar usuários **não** pode conceder o papel de
 
 **Ficha do colaborador:** em **Organização > Colaboradores**, busque por nome, matrícula, e-mail, ramal, patrimônio ou série e clique no nome. A ficha reúne cadastro, conta de acesso, equipamentos atuais e devolvidos, chamados e movimentações; quem não tem permissão para uma dessas partes não a vê. O **e-mail corporativo** é só contato: não muda o login.
 
+**Acompanhar um desligamento:** quem tem a permissão *Conduzir desligamentos* (só o perfil Administrador, de início) usa o botão **Iniciar desligamento** na ficha. O processo traz um checklist e confere sozinho se a pessoa foi desligada, se a conta foi encerrada e se ainda há equipamento. Só dá para concluir quando nada falta. Abrir o processo não desliga ninguém, e a própria pessoa não o vê.
+
 **Desligar um colaborador:** em **Organização > Colaboradores**, use o botão *Desligar* ou mude a *Situação* para *Desligado*. A conta de acesso, se houver, é encerrada junto e as sessões caem na hora; por isso é preciso também a permissão de alterar usuários. O histórico e os equipamentos em posse continuam registrados. Acessos externos (e-mail, VPN etc.) **não** são encerrados pelo sistema. **Afastamento** não altera o acesso.
 
 **Reativar:** reative primeiro o colaborador; a conta continua encerrada. Se a pessoa deve voltar a entrar, use **Identidade > Usuários > Reativar conta** e confira os perfis. Permissões críticas precisam ser concedidas de novo. Veja [ADR-028](decisions/ADR-028-central-do-colaborador.md).

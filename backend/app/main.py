@@ -162,6 +162,9 @@ def _mount_routers(app: FastAPI) -> None:
     from app.employee_center.router import router as employee_center_router
     app.include_router(employee_center_router, prefix=prefix)
 
+    from app.offboarding.router import router as offboarding_router
+    app.include_router(offboarding_router, prefix=prefix)
+
     from app.identity.router import router as identity_router
     app.include_router(identity_router, prefix=prefix)
 

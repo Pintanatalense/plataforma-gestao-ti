@@ -16,6 +16,19 @@
         {{ statusLabel }}
       </span>
       <span class="spacer"></span>
+      @if (openProcessId) {
+        <a mat-stroked-button [routerLink]="['/offboardings', openProcessId]" data-testid="offboarding-link">
+          <mat-icon>person_off</mat-icon> Desligamento em andamento
+        </a>
+      } @else if (completedProcessId) {
+        <a mat-stroked-button [routerLink]="['/offboardings', completedProcessId]" data-testid="offboarding-done">
+          <mat-icon>task_alt</mat-icon> Ver desligamento concluído
+        </a>
+      } @else if (canStartOffboarding) {
+        <button mat-stroked-button [disabled]="starting" (click)="startOffboarding()" data-testid="offboarding-start">
+          <mat-icon>person_off</mat-icon> Iniciar desligamento
+        </button>
+      }
       @if (can('organization.employees.update')) {
         <button mat-stroked-button (click)="edit()" data-testid="edit"><mat-icon>edit</mat-icon> Editar cadastro</button>
       }

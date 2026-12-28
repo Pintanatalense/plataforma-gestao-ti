@@ -1,0 +1,192 @@
+<div class="page-container">
+  <a mat-button routerLink="/offboardings" class="back"><mat-icon>arrow_back</mat-icon> Desligamentos</a>
+  <app-load-state [loading]="loading" [error]="error" (retry)="load()"></app-load-state>
+
+  @if (process; as p) {
+    <header class="row">
+      <div>
+        <h1>Desligamento de {{ p.employee.name }}</h1>
+        <p class="subtitle">
+          Matrícula {{ p.employee.registration_number }} · aberto em {{ p.created_at | date: 'dd/MM/yyyy' }}
+          @if (p.opened_by) { por {{ p.opened_by.name }} }
+        </p>
+      </div>
+      <span class="badge" [class.warn]="p.status === 'OPEN'" [class.ok]="p.status === 'COMPLETED'" data-testid="status">
+        {{ processLabels[p.status] }}
+      </span>
+      <span class="spacer"></span>
+      @if (can('organization.employees.read')) {
+        <a mat-button [routerLink]="['/organization/employees', p.employee.id]">Ver ficha</a>
+      }
+    </header>
+
+    @if (p.status !== 'OPEN') {
+      <p class="card" data-testid="closed">
+        {{ processLabels[p.status] }} em {{ p.closed_at | date: 'dd/MM/yyyy HH:mm' }}
+        @if (p.closed_by) { por {{ p.closed_by.name }} }
+        @if (p.cancel_reason) { — {{ p.cancel_reason }} }
+      </p>
+    }
+
+    <section class="card">
+      <div class="row">
+        <label>Data prevista
+          <input type="date" [ngModel]="p.planned_date" [disabled]="!isOpen || saving" #planned
+                 (change)="setProcess({ planned_date: planned.value || null })">
+        </label>
+        <label>Responsável pelo processo
+          <select [ngModel]="p.responsible?.id ?? ''" [disabled]="!isOpen || saving" data-testid="responsible"
+                  (ngModelChange)="setProcess({ responsible_id: $event || null })">
+            <option value="">Sem responsável</option>
+            @for (u of options(p.responsible); track u.id) { <option [value]="u.id">{{ u.name }}</option> }
+          </select>
+        </label>
+      </div>
+      <p class="muted">A data serve só para organizar o trabalho: ninguém é desligado automaticamente.</p>
+    </section>
+
+    @if (p.pending; as pending) {
+      <section class="card" data-testid="checks">
+        <h2>Conferência automática</h2>
+        <ul class="checks">
+          <li [class.ok]="!pending.employee_active" [class.todo]="pending.employee_active">
+            <mat-icon>{{ pending.employee_active ? 'pending' : 'check_circle' }}</mat-icon>
+            {{ pending.employee_active ? 'Colaborador ainda ativo' : 'Colaborador desligado' }}
+          </li>
+          <li [class.ok]="!pending.account_open" [class.todo]="pending.account_open">
+            <mat-icon>{{ pending.account_open ? 'pending' : 'check_circle' }}</mat-icon>
+            {{ pending.account_open ? 'Conta de acesso aberta' : p.has_account ? 'Conta de acesso encerrada' : 'Sem conta de acesso' }}
+          </li>
+          <li [class.ok]="!pending.assets" [class.todo]="pending.assets">
+            <mat-icon>{{ pending.assets ? 'pending' : 'check_circle' }}</mat-icon>
+            {{ pending.assets ? pending.assets + ' equipamento(s) por devolver ou com reserva por cancelar' : 'Nenhum equipamento pendente' }}
+          </li>
+        </ul>
+        @if (canExecute) {
+          <button mat-flat-button color="warn" [disabled]="saving" (click)="execute()" data-testid="execute">
+            <mat-icon>person_off</mat-icon> Desligar e encerrar acesso agora
+          </button>
+        } @else if (pending.employee_active || pending.account_open) {
+          <p class="muted">Desligar exige também a permissão de editar colaboradores e, se houver conta, a de editar usuários.</p>
+        }
+      </section>
+    }
+
+    <section class="card">
+      <h2>Equipamentos</h2>
+      @if (p.assets_pending.length) {
+        <div class="table-container">
+          <table data-testid="assets-pending">
+            <thead><tr><th>Patrimônio</th><th>Equipamento</th><th>Série</th><th>Situação</th></tr></thead>
+            <tbody>
+              @for (a of p.assets_pending; track a.asset_id) {
+                <tr>
+                  <td>@if (can('assets.read')) { <a [routerLink]="['/assets', a.asset_id]">{{ a.tag }}</a> } @else { {{ a.tag }} }</td>
+                  <td>{{ a.name }}</td><td>{{ a.serial_number || '—' }}</td><td>{{ assetStatus[a.status] || a.status }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">A devolução é registrada na tela do equipamento e aparece aqui sozinha.</p>
+      } @else if (isOpen) {
+        <p class="muted">Nada por devolver.</p>
+      }
+      @if (p.assets_returned.length) {
+        <p data-testid="assets-returned">Devolvidos durante o processo:
+          @for (a of p.assets_returned; track $index) { {{ a.tag }} em {{ a.returned_at | date: 'dd/MM/yyyy' }}{{ $last ? '.' : ',' }} }
+        </p>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Tarefas ({{ p.tasks_done }} de {{ p.tasks_total }})</h2>
+      <p class="muted">Não escreva senhas nas observações.</p>
+      @for (t of p.tasks; track t.id) {
+        <div class="task" data-testid="task">
+          <div class="row">
+            <span class="title">{{ t.title }}</span>
+            @if (!t.is_required) { <span class="badge">opcional</span> }
+            @if (isLate(t)) { <span class="late">atrasada</span> }
+            @if (t.completed_at) {
+              <span class="muted">{{ taskLabels[t.status] }} em {{ t.completed_at | date: 'dd/MM/yyyy HH:mm' }} por {{ t.completed_by?.name || '—' }}</span>
+            }
+          </div>
+          <div class="row fields">
+            <label>Situação
+              <select [ngModel]="t.status" [disabled]="!isOpen || saving" data-testid="task-status"
+                      (ngModelChange)="setStatus(t, $event, note.value)">
+                <option value="PENDING">Pendente</option><option value="DONE">Feita</option>
+                <option value="NOT_APPLICABLE">Não se aplica</option>
+              </select>
+            </label>
+            <label>Responsável
+              <select [ngModel]="t.responsible?.id ?? ''" [disabled]="!isOpen || saving"
+                      (ngModelChange)="setTask(t, { responsible_id: $event || null })">
+                <option value="">Sem responsável</option>
+                @for (u of options(t.responsible); track u.id) { <option [value]="u.id">{{ u.name }}</option> }
+              </select>
+            </label>
+            <label>Prazo
+              <input type="date" [ngModel]="t.due_date" [disabled]="!isOpen || saving" #due
+                     (change)="setTask(t, { due_date: due.value || null })">
+            </label>
+            <label class="note">Observação
+              <input #note type="text" maxlength="1000" [value]="t.note ?? ''" [disabled]="!isOpen" data-testid="task-note">
+            </label>
+            @if (isOpen) {
+              <button mat-button [disabled]="saving" (click)="setTask(t, { note: note.value })">Salvar observação</button>
+            }
+          </div>
+        </div>
+      }
+      @if (isOpen) {
+        <form class="row task" (ngSubmit)="addTask()">
+          <label class="note">Nova tarefa
+            <input name="title" type="text" maxlength="200" [(ngModel)]="newTask.title" data-testid="new-task">
+          </label>
+          <label class="inline"><input name="required" type="checkbox" [(ngModel)]="newTask.is_required"> Obrigatória</label>
+          <button mat-stroked-button type="submit" [disabled]="saving || !newTask.title.trim()">Incluir</button>
+        </form>
+      }
+    </section>
+
+    @if (isOpen) {
+      <section class="card">
+        <div class="row">
+          <button mat-flat-button color="primary" [disabled]="saving || missing.length > 0" (click)="complete()" data-testid="complete">
+            Concluir processo
+          </button>
+          <button mat-button [disabled]="saving" (click)="canceling = !canceling" data-testid="cancel">Cancelar processo</button>
+          @if (missing.length) { <span class="muted" data-testid="missing">Falta: {{ missing.join(', ') }}.</span> }
+        </div>
+        @if (canceling) {
+          <div class="row task">
+            <label class="note">Motivo do cancelamento
+              <input type="text" maxlength="500" [(ngModel)]="cancelReason" data-testid="cancel-reason">
+            </label>
+            <button mat-stroked-button color="warn" [disabled]="saving || cancelReason.trim().length < 3" (click)="cancel()"
+                    data-testid="cancel-confirm">Confirmar cancelamento</button>
+            <span class="muted">Cancelar encerra só o acompanhamento; não reativa o colaborador nem a conta.</span>
+          </div>
+        }
+      </section>
+    }
+
+    <section class="card">
+      <h2>Histórico</h2>
+      <app-load-state [error]="historyError" [empty]="!history.length" emptyText="Nenhuma ação registrada." (retry)="load()">
+        <ul class="checks" data-testid="history">
+          @for (h of history; track h.id) {
+            <li>
+              <span class="muted">{{ h.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+              {{ eventLabels[h.event_type] || h.event_type }}@if (h.task) {: {{ h.task }}}
+              @if (h.status) { → {{ $any(taskLabels)[h.status] || h.status }} }
+              <span class="muted">{{ h.author || 'Sistema' }}</span>
+            </li>
+          }
+        </ul>
+      </app-load-state>
+    </section>
+  }
+</div>

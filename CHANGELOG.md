@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Funcionalidades
 
+- **Desligamento operacional.** Processo com checklist, responsáveis, conferência automática de acesso e equipamentos, histórico e conclusão só sem pendências. Acesso restrito à nova permissão *Conduzir desligamentos*. ([ADR-028](docs/decisions/ADR-028-central-do-colaborador.md))
 - **Ficha do colaborador.** Em *Organização > Colaboradores*, clicar no nome abre a ficha: cadastro, conta de acesso, equipamentos com a pessoa, reservados e já devolvidos, chamados e movimentações. Cada parte respeita a permissão do módulo de origem. ([ADR-028](docs/decisions/ADR-028-central-do-colaborador.md))
 - **Cadastro ampliado e busca.** Novos campos opcionais: e-mail corporativo (independente do login), ramal, local, tipo de vínculo, admissão, fim previsto e gestor. A lista ganhou busca (inclusive por patrimônio e série), filtros por situação, unidade e setor, e páginas.
 

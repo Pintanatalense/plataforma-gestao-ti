@@ -3,6 +3,7 @@
 **Status:** aceito nas entregas abaixo; o que não está descrito como decisão continua em discussão.
 - **Entrega 1** (desligamento local seguro): autorizada em 2026-12-25.
 - **Entrega 2** (ficha, cadastro ampliado e busca): autorizada em 2026-12-26.
+- **Entrega 3** (desligamento operacional): autorizada em 2026-12-26.
 **Data:** 2026-12-25
 **Numeração:** provisória. O 027 fica preservado até se esclarecer a proposta anterior que o usa.
 **Depende de:** ADR-002 (autenticação própria), ADR-016 (versão de sessão), ADR-023 (auditoria imutável).
@@ -101,7 +102,38 @@ A busca segue a mesma regra: procurar por patrimônio, série ou login só encon
 Ficam fora: observações livres (risco de dado sensível sem regra de visibilidade), foto, documentos pessoais e a visão da
 própria pessoa sobre a sua ficha.
 
+## Decisão (Entrega 3): desligamento operacional
+
+**Um processo por saída.** `offboarding_processes` guarda colaborador, data prevista, responsável, abertura e encerramento;
+`offboarding_tasks`, o checklist. Há no máximo um processo aberto por colaborador, garantido também por índice no banco.
+
+**Abrir não desliga ninguém.** A data prevista é só organização. Desligar é um botão à parte, que chama a regra da
+Entrega 1 e exige as permissões dela **além** da permissão do processo.
+
+**O que o sistema sabe, ele confere sozinho.** Colaborador desligado, conta encerrada e equipamentos (com a pessoa ou
+reservados) são lidos na hora e ninguém os marca à mão. As tarefas são só o que está fora do sistema: e-mail, acessos
+externos, licenças, arquivos e acessórios. Dispensar uma tarefa exige justificativa.
+
+**Concluir exige zero pendência.** Senão, a resposta é 409 com a lista do que falta. Encerrado, o processo não muda mais.
+Cancelar exige motivo e não reativa cadastro nem conta.
+
+**Confidencialidade:**
+
+- Permissão própria, `organization.offboarding.manage`. No catálogo, só o perfil *Administrador* a recebe; incluir em outro
+  perfil é decisão de quem administra. Editar colaboradores ou ler a auditoria não dá acesso.
+- Ninguém vê o próprio processo: para a pessoa, ele não existe (404).
+- Só pode ser responsável quem tem essa permissão, porque ser responsável revela quem está saindo.
+- A auditoria (`offboarding.*`, categoria segurança) leva só identificadores do processo e da tarefa, sem nome, motivo ou
+  observação. O histórico legível fica na tela do processo. O evento `employee.offboarded`, da Entrega 1, segue igual.
+- O motivo do desligamento não é pedido nem guardado. Nenhuma notificação é enviada.
+
+Ficam fora: abertura automática pelo RH, desligamento agendado, modelos de checklist por cargo e integração com e-mail/AD.
+
 ## Alternativas consideradas
+
+- **Usar um chamado com chamados vinculados (ADR-026) como processo:** reaproveitaria telas, mas o chamado é visível a
+  solicitante, setor e gestores, e o encerramento não conheceria a posse de equipamentos.
+- **Gravar os equipamentos pendentes no processo:** viraria uma segunda fonte de posse, sujeita a divergir.
 
 - **Tabela com o resumo da ficha:** consulta mais rápida, mas criaria divergência de posse. Reavaliar só com medição.
 
@@ -114,8 +146,10 @@ própria pessoa sobre a sua ficha.
 
 - Quem cuida só de colaboradores passa a receber 403 ao desligar alguém com conta.
 - Clientes da API que gravavam situação livre ou reativavam conta só com `is_active` precisam se ajustar.
-- A Entrega 1 não tem migration; a Entrega 2 só acrescenta colunas opcionais (`a7e8f9a0b1c2d`).
-- **Rollback:** reverter o PR. Desfazer a migration da Entrega 2 apaga o que foi preenchido nos campos novos. Contas encerradas continuam encerradas e podem ser reabertas em *Usuários*.
+- A Entrega 1 não tem migration; a Entrega 2 só acrescenta colunas opcionais (`a7e8f9a0b1c2d`); a
+  Entrega 3 só acrescenta duas tabelas (`b8f9a0b1c2d3e`).
+- **Rollback:** reverter o PR. Desfazer a migration da Entrega 2 apaga o que foi preenchido nos campos novos; a da
+  Entrega 3 apaga os processos (a auditoria permanece). Contas encerradas continuam encerradas e podem ser reabertas em *Usuários*.
 
 ## Direcionamento das próximas entregas (não autorizado para implementação)
 

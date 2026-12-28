@@ -7,6 +7,7 @@ from app.identity import models as _identity  # noqa: F401
 from app.inventory_audit import models as _inventory  # noqa: F401
 from app.movements import models as _movements  # noqa: F401
 from app.notifications import models as _notifications  # noqa: F401
+from app.offboarding import models as _offboarding  # noqa: F401
 from app.organization import models as _organization  # noqa: F401
 from app.service_desk import models as _service_desk  # noqa: F401
 from app.sla import models as _sla  # noqa: F401
