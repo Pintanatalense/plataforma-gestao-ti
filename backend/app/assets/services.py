@@ -122,10 +122,15 @@ class AssetService:
             update_data["status"] = new_status
 
         target_employee = update_data.get("employee_id", asset.employee_id)
-        # Voltar o reservado ao estoque pela edição é cancelar a reserva, não devolver (ADR-029).
-        cancels_reservation = status_from == AssetStatus.RESERVED.value and new_status == AssetStatus.IN_STOCK.value
-        edit_type = MovementType.RESERVATION_CANCEL.value if cancels_reservation else MovementType.TRANSFER.value
-        ensure_reservation_respected(status_from, from_employee_id, new_status, target_employee, edit_type)
+        # O que a edição faz com uma reserva, com o mesmo nome que a rota própria daria no histórico (ADR-029).
+        reservation_edit = {
+            AssetStatus.IN_STOCK.value: MovementType.RESERVATION_CANCEL.value,
+            AssetStatus.IN_USE.value: MovementType.ASSIGNMENT.value,
+            AssetStatus.RESERVED.value: MovementType.TRANSFER.value  # só mudou de unidade
+            if target_employee == from_employee_id
+            else MovementType.RESERVATION.value,
+        }.get(new_status, new_status)
+        ensure_reservation_respected(status_from, from_employee_id, new_status, target_employee, reservation_edit)
         if new_status in (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.value, AssetStatus.DECOMMISSIONED.value) and target_employee is not None:
             raise ValidationException(f"Ativo com status {new_status} não pode possuir colaborador atribuído.")
 
@@ -146,9 +151,7 @@ class AssetService:
             or status_from != asset.status
         ):
             movement_type = MovementType.TRANSFER.value
-            if cancels_reservation:
-                movement_type = MovementType.RESERVATION_CANCEL.value
-            elif not from_employee_id and asset.employee_id:
+            if not from_employee_id and asset.employee_id:
                 movement_type = MovementType.ASSIGNMENT.value
             elif from_employee_id and not asset.employee_id:
                 movement_type = MovementType.RETURN.value
@@ -161,6 +164,8 @@ class AssetService:
                 movement_type = MovementType.DECOMMISSION.value
             elif asset.status == AssetStatus.IN_STOCK.value and status_from == AssetStatus.PENDING_INSPECTION.value:
                 movement_type = MovementType.INSPECTION_RELEASE.value
+            if status_from == AssetStatus.RESERVED.value:
+                movement_type = reservation_edit
 
             movement = AssetMovement(
                 asset_id=asset.id,

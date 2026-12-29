@@ -13,7 +13,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Correções
 
-- **Reserva precisa ser cancelada antes da manutenção.** Mandar para manutenção um ativo reservado fazia a pessoa constar como responsável sem ter recebido o equipamento e permitia trocar o destinatário sem cancelar. Agora manutenção, devolução e baixa de ativo reservado são recusadas até o cancelamento, também na edição do ativo. Cancelar pela edição fica no histórico como cancelamento, não como devolução. ([ADR-029](docs/decisions/ADR-029-movimentacao-de-equipamentos.md))
+- **Reserva precisa ser cancelada antes da manutenção.** Mandar para manutenção um ativo reservado fazia a pessoa constar como responsável sem ter recebido o equipamento e permitia trocar o destinatário sem cancelar. Agora manutenção, devolução e baixa de ativo reservado são recusadas até o cancelamento, também na edição do ativo. Pela edição, cancelar e entregar ficam no histórico como cancelamento e entrega, e transportar um ativo reservado não conta como entrega. ([ADR-029](docs/decisions/ADR-029-movimentacao-de-equipamentos.md))
 
 ### Segurança
 

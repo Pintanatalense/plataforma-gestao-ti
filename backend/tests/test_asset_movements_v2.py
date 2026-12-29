@@ -265,6 +265,88 @@ async def test_cancellation_is_recorded_as_such_and_never_as_a_return(client, db
     assert await _record(client, env, ana) == {"current": [], "reserved": [], "returned": []}
 
 
+@pytest.mark.parametrize("for_someone", [True, False], ids=["com-destinatario", "sem-destinatario"])
+@pytest.mark.parametrize("path", ["rota", "generica", "edicao"])
+async def test_delivery_of_a_reserved_asset_is_recorded_as_delivery(client, db_session, env, path, for_someone):
+    ana = env["people"][0]
+    asset = env["assets"][0]
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)} if for_someone else {})
+    assert await _record(client, env, ana) == {"current": [], "reserved": [asset.tag] if for_someone else [], "returned": []}
+    if path == "rota":
+        await _deliver(client, env, asset, ana)
+    elif path == "generica":
+        await _post(client, env, "", {"asset_id": str(asset.id), "movement_type": "ASSIGNMENT", "to_employee_id": str(ana.id)})
+    else:
+        assert (await _edit(client, env, asset, status="IN_USE", employee_id=str(ana.id))).status_code == 200
+    assert await _state(db_session, asset) == ("IN_USE", ana.id)
+    assert await _kinds(client, env, asset) == ["ASSIGNMENT", "RESERVATION"]
+
+    # a posse começa na entrega, não na reserva, e termina na devolução
+    await _post(client, env, f"{asset.id}/return", {})
+    record = (await client.get(f"/api/v1/organization/employees/{ana.id}/assets", headers=env["h"])).json()
+    history = (await client.get(f"{URL}/asset/{asset.id}", headers=env["h"])).json()
+    delivery = next(m for m in history if m["movement_type"] == "ASSIGNMENT")
+    assert [(a["tag"], a["received_at"], a["ended_by"]) for a in record["returned"]] == [(asset.tag, delivery["created_at"], "RETURN")]
+
+
+@pytest.mark.parametrize("by_edit", [True, False], ids=["edicao", "movimentacao"])
+async def test_transport_is_not_recorded_as_delivery_nor_as_a_new_reservation(client, db_session, env, by_edit):
+    ana = env["people"][0]
+    asset = env["assets"][0]
+    site = await make_org(db_session)
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    if by_edit:
+        assert (await _edit(client, env, asset, unit_id=str(site.unit.id))).status_code == 200
+    else:
+        await _post(client, env, "", {"asset_id": str(asset.id), "movement_type": "TRANSFER", "to_unit_id": str(site.unit.id)})
+    assert await _state(db_session, asset) == ("RESERVED", ana.id)
+    assert await _kinds(client, env, asset) == ["RESERVATION", "TRANSFER"]
+    assert await _record(client, env, ana) == {"current": [], "reserved": [asset.tag], "returned": []}
+
+
+async def test_editing_can_name_the_recipient_of_an_open_reservation(client, db_session, env):
+    ana, bia, _ = env["people"]
+    asset = env["assets"][0]
+    await _post(client, env, f"{asset.id}/reserve", {})
+    assert (await _edit(client, env, asset, employee_id=str(ana.id))).status_code == 200
+    assert await _state(db_session, asset) == ("RESERVED", ana.id)
+    assert await _kinds(client, env, asset) == ["RESERVATION", "RESERVATION"]
+    assert (await _edit(client, env, asset, employee_id=str(bia.id))).status_code == 409
+
+
+@pytest.mark.parametrize("body", [
+    {"movement_type": "TRANSFER", "status_to": "IN_USE"},  # transporte não efetiva a entrega
+    {"movement_type": "ASSIGNMENT", "status_to": "RESERVED"},  # entrega que continuaria reservada
+], ids=["transferencia-em-uso", "entrega-reservada"])
+async def test_transport_and_delivery_are_not_interchangeable(client, db_session, env, body):
+    ana = env["people"][0]
+    asset = env["assets"][0]
+    site = await make_org(db_session)
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    await _post(client, env, "", {
+        "asset_id": str(asset.id), "to_unit_id": str(site.unit.id), "to_employee_id": str(ana.id), **body
+    }, 409)
+    assert await _state(db_session, asset) == ("RESERVED", ana.id)
+    assert await _kinds(client, env, asset) == ["RESERVATION"]
+    assert await _record(client, env, ana) == {"current": [], "reserved": [asset.tag], "returned": []}
+
+
+@pytest.mark.parametrize("by_edit", [True, False], ids=["edicao", "movimentacao"])
+async def test_write_off_works_after_cancelling_the_reservation(client, db_session, env, by_edit):
+    ana = env["people"][0]
+    asset = env["assets"][0]
+    await _post(client, env, f"{asset.id}/reserve", {"employee_id": str(ana.id)})
+    await _post(client, env, "", {"asset_id": str(asset.id), "movement_type": "DECOMMISSION"}, 409)
+    await _post(client, env, f"{asset.id}/cancel-reservation", {})
+    if by_edit:
+        assert (await _edit(client, env, asset, status="DECOMMISSIONED")).status_code == 200
+    else:
+        await _post(client, env, "", {"asset_id": str(asset.id), "movement_type": "DECOMMISSION"})
+    assert await _state(db_session, asset) == ("DECOMMISSIONED", None)
+    assert await _kinds(client, env, asset) == ["DECOMMISSION", "RESERVATION", "RESERVATION_CANCEL"]
+    assert await _record(client, env, ana) == {"current": [], "reserved": [], "returned": []}
+
+
 async def test_editing_keeps_working_for_assets_that_are_not_reserved(client, db_session, env):
     ana = env["people"][0]
     in_use, stock, _ = env["assets"]

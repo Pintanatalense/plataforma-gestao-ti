@@ -28,10 +28,12 @@
    ativo. Reserva sem destinatário (só do chamado) pode ser entregue a qualquer pessoa.
    **A reserva só termina por cancelamento ou por entrega.** Manutenção, devolução, inspeção e baixa de um ativo reservado são
    recusadas até o cancelamento (decisão do proprietário em 2026-12-29, issue #118): reserva não é posse, e essas operações
-   criariam uma posse ou uma devolução que não existiu. Voltar o ativo ao estoque pela edição equivale a cancelar e fica no
-   histórico como *Cancelamento de reserva*.
+   criariam uma posse ou uma devolução que não existiu. Pela edição do ativo, o histórico recebe o mesmo nome da rota própria:
+   voltar ao estoque é *Cancelamento de reserva*, colocar em uso com a pessoa indicada é *Entrega*, mudar só a unidade é
+   *Transferência*.
    **Transporte não é entrega:** levar o equipamento a outra unidade ou obra troca a unidade e mantém o destinatário. Quem
-   transporta não vira responsável (pode constar na observação); a entrega é registrada quando a pessoa recebe.
+   transporta não vira responsável (pode constar na observação); a entrega é registrada quando a pessoa recebe,
+   e uma transferência não a substitui (409).
 5. O histórico do ativo traz os nomes gravados no cadastro, inclusive de desligados, e quem registrou.
 
 Tudo usa a permissão existente `assets.movements.write` e o mesmo serviço, com as mesmas travas.

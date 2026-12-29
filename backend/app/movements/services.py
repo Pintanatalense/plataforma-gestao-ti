@@ -41,10 +41,12 @@ def ensure_reservation_respected(
         )
     if movement_type == MovementType.RESERVATION_CANCEL.value:
         return
-    stays = status_to == AssetStatus.RESERVED.value and (target is not None or holder is None)
-    delivered = status_to == AssetStatus.IN_USE.value and target is not None
-    # Reserva não é posse: não há o que devolver, e mandar para manutenção criaria uma posse que não existiu.
-    if movement_type in (MovementType.MAINTENANCE.value, MovementType.RETURN.value) or not (stays or delivered):
+    # Transporte continua reservado; só a entrega põe em uso. Reserva não é posse: não há o que devolver, e mandar para
+    # manutenção criaria uma posse que não existiu.
+    kept = (MovementType.TRANSFER.value, MovementType.RESERVATION.value)  # RESERVATION: a edição indica quem faltava
+    still_reserved = movement_type in kept and status_to == AssetStatus.RESERVED.value
+    delivered = movement_type == MovementType.ASSIGNMENT.value and status_to == AssetStatus.IN_USE.value
+    if not (still_reserved and (target is not None or holder is None)) and not (delivered and target is not None):
         raise ConflictException(
             "Ativo reservado. Cancele a reserva antes de registrar esta operação.", {"rule": "asset.reserved"}
         )
