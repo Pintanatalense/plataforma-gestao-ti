@@ -11,6 +11,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - **Ficha do colaborador.** Em *Organização > Colaboradores*, clicar no nome abre a ficha: cadastro, conta de acesso, equipamentos com a pessoa, reservados e já devolvidos, chamados e movimentações. Cada parte respeita a permissão do módulo de origem. ([ADR-028](docs/decisions/ADR-028-central-do-colaborador.md))
 - **Cadastro ampliado e busca.** Novos campos opcionais: e-mail corporativo (independente do login), ramal, local, tipo de vínculo, admissão, fim previsto e gestor. A lista ganhou busca (inclusive por patrimônio e série), filtros por situação, unidade e setor, e páginas.
 
+### Correções
+
+- **Reserva precisa ser cancelada antes da manutenção.** Mandar para manutenção um ativo reservado fazia a pessoa constar como responsável sem ter recebido o equipamento e permitia trocar o destinatário sem cancelar. Agora manutenção, devolução e baixa de ativo reservado são recusadas até o cancelamento, também na edição do ativo. Cancelar pela edição fica no histórico como cancelamento, não como devolução. ([ADR-029](docs/decisions/ADR-029-movimentacao-de-equipamentos.md))
+
 ### Segurança
 
 - **Desligar um colaborador agora encerra o acesso dele.** Antes, excluir, desativar ou mudar a situação para *Desligado* deixava a conta aberta: login e sessões continuavam valendo. Os três caminhos passam pela mesma regra, que encerra a conta e as sessões na mesma transação e registra na auditoria. Reativar o cadastro não reabre a conta: isso é feito em *Usuários* (botão novo *Reativar conta*), confirmando os perfis; permissões críticas precisam ser concedidas de novo. Vale também quando as duas operações são simultâneas: a conta não termina aberta com a pessoa desligada. Colaborador desligado não recebe equipamento. Ver [ADR-028](docs/decisions/ADR-028-central-do-colaborador.md).

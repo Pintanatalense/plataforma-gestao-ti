@@ -26,6 +26,10 @@
    reservado para alguém só é entregue a essa pessoa. Para mudar o destinatário, cancela-se a reserva e registra-se a nova
    destinação, ficando as duas no histórico. A regra vale para entrega, lote, chamado, movimentação genérica e edição do
    ativo. Reserva sem destinatário (só do chamado) pode ser entregue a qualquer pessoa.
+   **A reserva só termina por cancelamento ou por entrega.** Manutenção, devolução, inspeção e baixa de um ativo reservado são
+   recusadas até o cancelamento (decisão do proprietário em 2026-12-29, issue #118): reserva não é posse, e essas operações
+   criariam uma posse ou uma devolução que não existiu. Voltar o ativo ao estoque pela edição equivale a cancelar e fica no
+   histórico como *Cancelamento de reserva*.
    **Transporte não é entrega:** levar o equipamento a outra unidade ou obra troca a unidade e mantém o destinatário. Quem
    transporta não vira responsável (pode constar na observação); a entrega é registrada quando a pessoa recebe.
 5. O histórico do ativo traz os nomes gravados no cadastro, inclusive de desligados, e quem registrou.
@@ -41,6 +45,8 @@ Tudo usa a permissão existente `assets.movements.write` e o mesmo serviço, com
 
 - **Mudança de comportamento:** entregar a outra pessoa um ativo reservado passa a responder 409, inclusive a partir do
   chamado. Transferir pela rota genérica um ativo que não está em uso passa a responder 400.
+- **Mudança de comportamento:** enviar para manutenção, devolver ou baixar um ativo reservado, por movimentação ou edição,
+  passa a responder 409 até a reserva ser cancelada.
 - O termo de responsabilidade é gerado com o responsável atual: depois de transferir, é preciso gerar e assinar um novo. O
   termo antigo continua anexado ao ativo.
 - **Migration:** `c9a0b1c2d3e4f`, só acrescenta a coluna. Voltar apaga as condições registradas; o resto do histórico fica.
