@@ -28,15 +28,27 @@ WITHOUT_HOLDER = (AssetStatus.IN_STOCK.value, AssetStatus.PENDING_INSPECTION.val
 
 
 def ensure_reservation_respected(
-    status_from: str, holder: uuid.UUID | None, status_to: str, target: uuid.UUID | None
+    status_from: str, holder: uuid.UUID | None, status_to: str, target: uuid.UUID | None, movement_type: str
 ) -> None:
-    """Reservado para alguém só vai para essa pessoa (ADR-029). Vale para toda movimentação e para a edição do ativo."""
-    if status_from != AssetStatus.RESERVED.value or holder is None or target == holder:
+    """Reserva só termina por cancelamento ou por entrega a quem ela indica (ADR-029). Vale para toda movimentação e para
+    a edição do ativo; continuar reservado para a mesma pessoa (transporte) é livre."""
+    if status_from != AssetStatus.RESERVED.value:
         return
-    if target is not None or status_to == AssetStatus.RESERVED.value:
+    if holder is not None and target is not None and target != holder:
         raise ConflictException(
             "Ativo reservado para outro colaborador. Cancele a reserva antes de mudar o destinatário.",
             {"rule": "asset.reserved"},
+        )
+    if movement_type == MovementType.RESERVATION_CANCEL.value:
+        return
+    # Transporte continua reservado; só a entrega põe em uso. Reserva não é posse: não há o que devolver, e mandar para
+    # manutenção criaria uma posse que não existiu.
+    kept = (MovementType.TRANSFER.value, MovementType.RESERVATION.value)  # RESERVATION: a edição indica quem faltava
+    still_reserved = movement_type in kept and status_to == AssetStatus.RESERVED.value
+    delivered = movement_type == MovementType.ASSIGNMENT.value and status_to == AssetStatus.IN_USE.value
+    if not (still_reserved and (target is not None or holder is None)) and not (delivered and target is not None):
+        raise ConflictException(
+            "Ativo reservado. Cancele a reserva antes de registrar esta operação.", {"rule": "asset.reserved"}
         )
 
 
@@ -168,7 +180,7 @@ class AssetMovementService:
         else:
             raise ValidationException(f"Tipo de movimentação inválido: {movement_type_str}")
 
-        ensure_reservation_respected(status_from, from_employee_id, status_to, to_employee_id)
+        ensure_reservation_respected(status_from, from_employee_id, status_to, to_employee_id, movement_type_str)
         if to_employee_id is not None and status_to in WITHOUT_HOLDER:
             raise ValidationException(f"Ativo com status {status_to} não pode possuir colaborador atribuído.")
         if data.condition is not None and movement_type_str != MovementType.RETURN.value:
